@@ -1,0 +1,12 @@
+node_modules
+playwright-report
+test-results
+results
+.auth
+*.env
+.env
+!.env.example
+blob-report
+all-blob-reports
+agent/generated
+.DS_Store

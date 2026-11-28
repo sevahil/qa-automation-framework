@@ -1,0 +1,44 @@
+{
+  "name": "qa-automation-framework",
+  "version": "1.0.0",
+  "description": "Layered Playwright and TypeScript test automation framework: UI, API, security, accessibility and visual checks.",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke --project=chromium --project=api",
+    "test:ui": "playwright test tests/ui --project=chromium",
+    "test:api": "playwright test tests/api --project=api",
+    "test:security": "playwright test --grep @security --project=chromium --project=api",
+    "test:a11y": "playwright test --grep @a11y --project=chromium",
+    "test:visual": "playwright test --grep @visual --project=chromium",
+    "test:visual:update": "bash scripts/visual-update.sh",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "report": "playwright show-report",
+    "verify": "npm run lint && npm run typecheck && npm run test:smoke",
+    "test:regression": "playwright test --grep @regression",
+    "auto": "ts-node agent/auto.ts",
+    "merge-reports": "playwright merge-reports --reporter html ./all-blob-reports"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^20.19.43",
+    "dotenv": "^18.0.10",
+    "eslint": "^10.16.0",
+    "eslint-plugin-playwright": "^2.12.2",
+    "prettier": "^3.10.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "zod": "^4.6.7"
+  }
+}

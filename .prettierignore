@@ -1,0 +1,11 @@
+node_modules
+playwright-report
+test-results
+results
+blob-report
+all-blob-reports
+.auth
+agent/generated
+*-snapshots
+package-lock.json
+.claude

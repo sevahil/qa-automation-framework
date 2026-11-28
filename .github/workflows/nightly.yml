@@ -29,6 +29,11 @@ jobs:
         include:
           - project: chromium
             extraProject: --project=api
+            grep: '@regression|@security|@a11y|@visual'
+          - project: firefox
+            grep: '@regression|@security'
+          - project: webkit
+            grep: '@regression|@security'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,7 +67,9 @@ jobs:
         run: npx playwright install-deps chromium ${{ matrix.project }}
 
       - name: Run regression shard
-        run: npx playwright test --project=setup --project=${{ matrix.project }} ${{ matrix.extraProject }} --grep @regression --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=blob
+        env:
+          GREP: ${{ matrix.grep }}
+        run: npx playwright test --project=setup --project=${{ matrix.project }} ${{ matrix.extraProject }} --grep "$GREP" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=blob
 
       - name: Upload blob report
         if: ${{ !cancelled() }}

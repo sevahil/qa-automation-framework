@@ -1,0 +1,129 @@
+# Architecture
+
+## Layers
+
+```mermaid
+flowchart TD
+  subgraph Config["src/config"]
+    ENV[".env + process env"] --> EV["env.ts: parse, zod-validate, deep-freeze"]
+    APPS["apps/saucedemo.ts, apps/restful-booker.ts"] --> EV
+    AL["security-allowlist.ts: assertAllowedHost()"]
+  end
+
+  subgraph Fixtures["src/fixtures"]
+    BF["base.fixtures.ts: page objects"]
+    AF["api.fixtures.ts: bookingClient, authToken (worker), bookingCleanup"]
+    IDX["index.ts: mergeTests(base, api)"]
+    BF --> IDX
+    AF --> IDX
+  end
+
+  subgraph Pages["UI layer"]
+    PO["src/pages/saucedemo/*"]
+    CMP["src/components/saucedemo/HeaderMenu"]
+  end
+
+  subgraph Api["API layer"]
+    HC["src/api/http-client.ts"]
+    BC["src/api/booking.client.ts"]
+    MD["src/api/models/*: zod schemas + types"]
+    FACT["src/data/booking.factory.ts"]
+  end
+
+  EV --> BF
+  EV --> AF
+  PO --> BF
+  CMP --> BF
+  HC --> BC
+  MD --> BC
+  BC --> AF
+  FACT --> AF
+
+  subgraph Tests["tests/"]
+    SETUP["auth.setup.ts"]
+    UI["ui/ (@smoke @regression)"]
+    API["api/"]
+    SEC["security/ (@security)"]
+    A11Y["accessibility/ (@a11y)"]
+    VIS["visual/ (@visual)"]
+    AG["agent/ (gate unit tests)"]
+  end
+
+  IDX --> UI
+  IDX --> API
+  IDX --> SEC
+  IDX --> A11Y
+  IDX --> VIS
+  AL --> SEC
+  SETUP -->|".auth/saucedemo.json"| UI
+  SETUP --> A11Y
+  SETUP --> VIS
+
+  subgraph Agent["agent/"]
+    AUTO["auto.ts: orchestrator"]
+    GATE["gate.ts: static rules"]
+    RT["runtime.ts: repeat-each=3 run"]
+    AUTO --> GATE
+    AUTO --> RT
+  end
+  AL --> AUTO
+```
+
+Dependencies point downward and inward: tests depend on fixtures, fixtures on page objects and clients, those on typed config. Config depends on nothing else in the project.
+
+## How config, fixtures, pages, API and tests wire together
+
+1. **Config.** `src/config/env.ts` loads `.env`, resolves `ENV` (`local` or `ci`), builds each application's config from `src/config/apps/*.ts`, validates it with zod (base URL must be http or https, timeouts positive integers, user records non-empty, tax rate between 0 and 1) and deep-freezes the result. A bad value fails at import time with a message naming the offending path, so a mis-set environment stops the run before any test starts. Base URLs can be overridden with `SAUCEDEMO_BASE_URL` and `BOOKER_BASE_URL`. The demo credentials are the ones the two sites publish themselves and live in the typed config.
+2. **Playwright config.** `playwright.config.ts` reads the validated config for the base URL and timeouts, then defines projects: `setup`, `chromium`, `firefox`, `webkit`, `mobile` and `api`. Browser projects depend on `setup`. The `api` project has no browser, no storage state and runs `tests/api` and `tests/agent`. Security, accessibility and visual specs run under `chromium` only; the API-facing security specs use the `request` fixture and need no page, while the cookie, cart and checkout ones drive a page. Retries are 0 locally and 2 in CI, `forbidOnly` is on in CI, and trace and video are captured on first retry only.
+3. **Page objects and components.** `src/pages/saucedemo/*` expose locators (`data-test` ids and roles) and intent-level actions. `HeaderMenu` is a reusable component (burger menu, cart badge) shared by pages. Pages hold no assertions about application state beyond what an action needs; assertions live in the specs.
+4. **API layer.** `HttpClient` is a thin wrapper over `APIRequestContext`. `BookingClient` provides typed methods (`auth`, `ping`, `create`, `get`, `list`, `update`, `patch`, `remove`) and `*Raw` variants that return the raw response for negative tests. Zod schemas in `src/api/models` define the contract and are used for response validation.
+5. **Fixtures.** `base.fixtures.ts` injects page objects. `api.fixtures.ts` provides `bookingClient`, a worker-scoped `authToken` (one `/auth` call per worker, not per test) and `bookingCleanup`, which deletes every booking registered during the test in a `finally` path. `index.ts` merges both with `mergeTests` and is the single import for specs.
+6. **Tests.** Specs import `test` and `expect` from `src/fixtures`, tag their titles (`@smoke`, `@regression`, `@security`, `@a11y`, `@visual`) and use only injected objects. Tags are selected with `--grep`.
+
+## storageState authentication
+
+`tests/auth.setup.ts` runs once in the `setup` project: it logs in as `standard_user` through the login page, waits for the inventory URL and writes cookies and local storage to `.auth/saucedemo.json` (gitignored, created at run time). Every browser project lists `setup` as a dependency and sets `storageState` to that file, so UI tests start already authenticated without repeating the login flow.
+
+Specs that need a logged-out browser (login, logout, `problem_user`, authentication security, accessibility of the login page) override this with `test.use({ storageState: { cookies: [], origins: [] } })` and log in themselves. The override is explicit in each spec, never implicit.
+
+## The allow-list guard
+
+`src/config/security-allowlist.ts` holds the set of hosts the project may test: `www.saucedemo.com`, `saucedemo.com` and `restful-booker.herokuapp.com`. It can be overridden with `SECURITY_ALLOWED_HOSTS` (comma separated). `assertAllowedHost(url)` parses the target, compares the exact hostname and throws if it is not listed. Matching is by full hostname, so `saucedemo.com.evil.example.com` is refused.
+
+The guard is called in the `beforeEach` of every security spec and by the agent orchestrator before it explores anything. `tests/security/allowlist.spec.ts` covers accepted hosts, off-list hosts, and empty or malformed targets. The effect is that pointing the base URL at a system that is not on the list makes the security suite refuse to run against it. Adding a new application means adding its host here deliberately; see [new-application-guide.md](new-application-guide.md).
+
+## Agent layer and acceptance gate
+
+`npm run auto -- --url <target> --goal "<goal>"` runs a governed pipeline described in `agent/README-agents.md`: validate target against the allow-list, explore and plan, generate drafts, run, heal, gate, report.
+
+- Generation uses Playwright's test agents (`npx playwright init-agents`) driven by an external AI CLI named in `AGENT_AI_CLI`. Without those, the pipeline prints a notice and generates nothing; it never fabricates results.
+- The gate in `agent/gate.ts` is a set of pure functions. It rejects drafts with fixed waits, brittle locators (XPath, `text=`, nth-based selectors), missing or non-awaited web-first assertions, no assertion about real behaviour beyond visibility, `test.only`, `test.skip` or `test.fixme`. `tests/agent/gate.spec.ts` unit-tests these rules (9 tests, run in the `api` project).
+- A draft is kept only if it passes the static gate and is green in three consecutive repeats (`--repeat-each=3`, via `agent/runtime.ts`).
+- Output goes to `agent/generated/` and `agent/report.md`, both gitignored. Nothing is auto-committed or auto-merged. A human must read the assertions before moving a kept draft into `tests/`, because the gate proves hygiene and stability, not that an assertion is meaningful.
+
+## CI topology
+
+```mermaid
+flowchart LR
+  PUSH["push / pull request to main"] --> PR["pr.yml: smoke"]
+  CRON["cron 02:17 UTC / manual"] --> NIGHT["nightly.yml"]
+  DISPATCH["workflow_dispatch: tag + env"] --> MANUAL["manual.yml"]
+
+  PR --> P1["npm ci, lint, typecheck"]
+  P1 --> P2["@smoke on chromium + api"]
+  P2 --> P3["report + junit artifacts"]
+
+  NIGHT --> M["matrix: chromium, firefox, webkit x shard 1/2, 2/2"]
+  M --> B["blob reports per shard"]
+  B --> MR["merge-reports to one HTML report"]
+  MR --> PG["upload-pages-artifact, deploy-pages"]
+
+  MANUAL --> R["chosen tag on chromium + api"]
+  R --> RA["report artifact"]
+```
+
+- `pr.yml`: on push and pull request to `main`, runs install, lint, typecheck and the smoke suite on chromium and api. The concurrency group cancels superseded runs.
+- `nightly.yml`: runs daily and on demand. A matrix of three browsers, each split into two shards. Firefox and webkit run `@regression|@security`; chromium also runs `@a11y` and `@visual` (visual baselines exist for chromium on Linux only) and adds the `api` project. Each shard uploads a blob report; a `merge` job combines them into one HTML report, uploads it as an artifact and deploys it to GitHub Pages.
+- `manual.yml`: `workflow_dispatch` with a tag and an environment input, for ad-hoc runs.
+
+All workflows use least-privilege `permissions`, Node 20, `npm ci`, a Playwright browser cache keyed by the locked Playwright version, and `if: !cancelled()` on report uploads so failures still produce artifacts. GitHub Pages must be enabled in the repository settings before the deploy step can succeed.

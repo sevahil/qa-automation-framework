@@ -1,0 +1,101 @@
+name: Manual Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Test tag to run
+        type: choice
+        required: true
+        default: '@smoke'
+        options:
+          - '@smoke'
+          - '@regression'
+          - '@security'
+          - '@a11y'
+          - '@visual'
+      environment:
+        description: Target environment
+        type: choice
+        required: true
+        default: ci
+        options:
+          - local
+          - ci
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  run:
+    name: ${{ inputs.tag }} on ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Run tests
+        env:
+          ENV: ${{ inputs.environment }}
+          TAG: ${{ inputs.tag }}
+        run: npx playwright test --project=setup --project=chromium --project=api --grep "$TAG"
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        env:
+          TAG: ${{ inputs.tag }}
+          TARGET_ENV: ${{ inputs.environment }}
+        run: |
+          {
+            echo "## Manual run"
+            echo ""
+            echo "Tag: \`$TAG\`"
+            echo ""
+            echo "Environment: \`$TARGET_ENV\`"
+            echo ""
+            echo "The HTML report is attached as the \`playwright-report\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            results/junit.xml
+          retention-days: 30
+          if-no-files-found: ignore

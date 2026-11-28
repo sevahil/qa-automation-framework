@@ -1,0 +1,108 @@
+name: PR / Push
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+
+jobs:
+  smoke:
+    name: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Smoke tests
+        run: npx playwright test --grep @smoke --project=setup --project=chromium --project=api
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          node - <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          const fs = require('fs');
+          const file = 'results/junit.xml';
+          console.log('## Smoke tests');
+          if (!fs.existsSync(file)) {
+            console.log('No JUnit results were produced. See the job log.');
+            process.exit(0);
+          }
+          const root = (fs.readFileSync(file, 'utf8').match(/<testsuites[^>]*>/) || [''])[0];
+          const read = (name) => Number((root.match(new RegExp(`${name}="(\\d+)"`)) || [0, 0])[1]);
+          const total = read('tests');
+          const failed = read('failures') + read('errors');
+          const skipped = read('skipped');
+          console.log(`Result: ${failed === 0 ? 'passed' : 'failed'}`);
+          console.log('');
+          console.log('| Total | Failed | Skipped |');
+          console.log('| ----- | ------ | ------- |');
+          console.log(`| ${total} | ${failed} | ${skipped} |`);
+          console.log('');
+          console.log('The HTML report, traces and failure screenshots are attached as the `playwright-report` and `test-results` artifacts.');
+          NODE
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            results/junit.xml
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 30
+          if-no-files-found: ignore

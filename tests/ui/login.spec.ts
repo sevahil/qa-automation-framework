@@ -1,7 +1,7 @@
 import { saucedemo } from '../../src/config/env';
 import { expect, test } from '../../src/fixtures';
 
-test.use({ storageState: undefined });
+test.use({ storageState: { cookies: [], origins: [] } });
 
 interface Credentials {
   title: string;

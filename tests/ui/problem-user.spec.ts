@@ -1,7 +1,7 @@
 import { saucedemo } from '../../src/config/env';
 import { expect, test } from '../../src/fixtures';
 
-test.use({ storageState: undefined });
+test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('problem_user known defects @regression', () => {
   test('every product shows the same placeholder image', async ({

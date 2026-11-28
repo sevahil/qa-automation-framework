@@ -10,3 +10,5 @@ blob-report
 all-blob-reports
 agent/generated
 .DS_Store
+agent/report.md
+agent/generated-results

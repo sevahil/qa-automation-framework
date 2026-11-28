@@ -59,7 +59,7 @@ export default defineConfig({
     },
     {
       name: 'api',
-      testMatch: ['api/**/*.spec.ts'],
+      testMatch: ['api/**/*.spec.ts', 'agent/**/*.spec.ts'],
     },
   ],
 });

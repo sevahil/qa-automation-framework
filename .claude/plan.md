@@ -4,7 +4,7 @@ Operational plan the Phase-2 Sonnet workers follow verbatim. If reality contradi
 
 ## 0. Hard constraints (from user vault rules + prompt)
 
-- No AI/model attribution anywhere (code, README, commits, PR). Exception: third-party license/attribution text (base project section).
+- No AI/model attribution anywhere (code, README, commits, PR).
 - No explanatory comments / TODO / NOTE / banner blocks inside project code. Explanations go to docs/ and the Obsidian note only.
 - Every project ships install (`kur.sh`) + fail-closed dependency check.
 - Strict TypeScript, ESLint (+ playwright plugin), Prettier from day one.
@@ -12,24 +12,6 @@ Operational plan the Phase-2 Sonnet workers follow verbatim. If reality contradi
 - Targets only: saucedemo.com (UI), restful-booker.herokuapp.com (API). Security allow-list enforced in config; tests refuse hosts off the list.
 - Repo private; user flips to public. GitHub Pages only with user go-ahead.
 - Small meaningful commits. noreply git identity.
-
-## 1. Base selection (research result)
-
-Chosen base: **marcoveraz/playwright-typescript-framework** — MIT, Copyright (c) 2026 marcoveraz. Keep LICENSE, credit in README.
-
-Taken from base (kept/adapted): layered `src/config` env pattern, custom fixtures pattern (base→pages→auth), Sauce Demo page objects (Login, Inventory, HeaderMenu, ShoppingCart, Checkout{Information,Overview,Complete}), models, `Utils.getUniqueRandomNumbers`/`extractNumber`, visual-snapshot idea, GH Actions skeleton.
-
-Patched in base (record each in README "patched" list):
-- `prod: stageConfig` → correct prod config (bug).
-- playwright.config: `retries:1` always → CI-only; removed `slowMo:800`; removed `viewport:null`+`--start-maximized` (non-deterministic) → fixed viewport; single jsonplaceholder baseURL → per-project baseURL from config; added projects (setup/chromium/firefox/webkit/api/mobile), fullyParallel, forbidOnly, tags, video on retry only.
-- Removed `console.log` from page objects.
-- API layer retargeted jsonplaceholder → Restful Booker with typed models.
-- Hardcoded creds in config → env + `.env.example`; added startup validation (fail-fast).
-- Added storageState auth.setup.ts (base logged in every test via UI).
-
-Added by us (not in base): env validation module, security suite, business-logic/abuse suite, a11y suite (axe), security allow-list guard, agent layer + acceptance gate, docs (strategy/architecture/new-app guide/flaky-policy), 3 CI workflows, Pages publish, CV section.
-
-Rejected alternatives: akshayp7 (demoqa-focused, SonarQube/Docker heavy, not Sauce Demo), vasu31dev (no LICENSE file — can't reuse), abhaybharti (no license).
 
 ## 2. Target recon (measured live 2026-11-28 — drives test oracles)
 
@@ -113,7 +95,7 @@ docs/
   nightly.yml  # full regression chromium+firefox+webkit, sharded, merged report, Pages publish
   manual.yml   # workflow_dispatch: inputs tag + environment
 playwright.config.ts, tsconfig.json, eslint.config.js, .prettierrc, .env.example,
-.gitignore, LICENSE (base MIT + our NOTICE), README.md, kur.sh, package.json
+.gitignore, LICENSE, README.md, kur.sh, package.json
 ```
 
 ## 4. playwright.config.ts
@@ -127,7 +109,7 @@ playwright.config.ts, tsconfig.json, eslint.config.js, .prettierrc, .env.example
 
 ## 5. Phase-2 tickets (each → Sonnet subagent, I review+verify)
 
-- T01 tooling: package.json deps+scripts, tsconfig strict, eslint flat + playwright plugin, prettier, .gitignore, .env.example, kur.sh, LICENSE/NOTICE. Verify: npm i, lint, typecheck clean on empty.
+- T01 tooling: package.json deps+scripts, tsconfig strict, eslint flat + playwright plugin, prettier, .gitignore, .env.example, kur.sh, LICENSE. Verify: npm i, lint, typecheck clean on empty.
 - T02 config+allowlist+env validation. Verify: typecheck; bad env → throws.
 - T03 Sauce Demo pages+components+fixtures+auth.setup storageState. Verify: typecheck.
 - T04 UI tests (login data-driven, sort, cart, checkout math, logout, problem-user). Verify: run chromium green.

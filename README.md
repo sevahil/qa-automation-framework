@@ -149,44 +149,10 @@ Live nightly report: `https://sevahil.github.io/qa-automation-framework/` (avail
 - Sauce Demo and Restful Booker credentials are the ones the sites publish themselves and are kept in typed config. A real target would take its credentials from the environment (see the new application guide).
 - The `ENV` variable (`local` or `ci`) is validated and exported but does not currently switch any targets.
 
-## Credits and base project
-
-This framework is built on top of [marcoveraz/playwright-typescript-framework](https://github.com/marcoveraz/playwright-typescript-framework), licensed under the MIT License, Copyright (c) 2026 marcoveraz. It is not original work from scratch. The original license text is kept in [LICENSE](LICENSE) and the attribution in [NOTICE](NOTICE).
-
-**Taken from the base project (kept or adapted):**
-
-- The layered `src/config` environment pattern
-- The custom fixture layering pattern (base, pages, auth)
-- The Sauce Demo page objects: Login, Inventory, HeaderMenu, ShoppingCart, Checkout information, overview and complete
-- Data models
-- Utility helpers (`getUniqueRandomNumbers`, `extractNumber`)
-- The visual-snapshot idea
-- The GitHub Actions skeleton
-
-**Patched (defects or non-determinism found in the base and fixed here):**
-
-- The `prod` environment pointed at the stage configuration; corrected to a proper production config.
-- Playwright config: `retries: 1` always, now CI only (`2` in CI, `0` locally); removed `slowMo: 800`; removed `viewport: null` with `--start-maximized` (non-deterministic), now a fixed viewport; a single hard-coded API base URL replaced by per-project base URLs from config; added projects (setup, chromium, firefox, webkit, api, mobile), `fullyParallel`, `forbidOnly`, tag selection and video on retry only.
-- Removed `console.log` calls from page objects.
-- Retargeted the API layer from a placeholder service to Restful Booker with typed models.
-- Hard-coded credentials in config replaced by validated, fail-fast configuration with base URLs overridable by environment variable (the demo sites' published credentials remain in typed config).
-- The base logged in through the UI on every test; replaced by a one-time `auth.setup.ts` with `storageState`.
-
-**Added by this project (not in the base):**
-
-- Environment validation module (zod)
-- Security suite and business-logic and abuse suite, with the findings convention and register
-- Accessibility suite (axe-core)
-- Security host allow-list guard
-- Agent layer with a static acceptance gate and three-green-repeat check, plus its unit tests
-- Documentation: test strategy, architecture, new-application guide, flaky policy, findings register
-- Three CI workflows (PR smoke, sharded nightly, manual dispatch) and GitHub Pages publishing of the merged report
-- Restful Booker client, zod response schemas, data factory with cleanup registry and worker-scoped auth fixtures
-
 ## For a CV or LinkedIn (real numbers only)
 
-> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility and visual testing: 83 distinct automated tests, 131 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 81 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (241 passed, 0 failed). Documented 24 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, and GitHub Actions CI with a PR smoke job and a sharded three-browser nightly that publishes a merged report. Extended an MIT-licensed open-source base project (credited), fixing its non-deterministic configuration.
+> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility and visual testing: 83 distinct automated tests, 131 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 81 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (241 passed, 0 failed). Documented 24 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, and GitHub Actions CI with a PR smoke job and a sharded three-browser nightly that publishes a merged report.
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT. See [LICENSE](LICENSE).

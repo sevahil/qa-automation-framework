@@ -88,7 +88,17 @@ For a temporary target you can instead export `SECURITY_ALLOWED_HOSTS=app.exampl
 
 ## 5. Add page objects
 
-Create `src/pages/acme/LoginPage.ts` and `src/pages/acme/DashboardPage.ts`. Follow the existing pattern: a class that receives `Page`, exposes `Locator` properties, and offers intent-level methods. Prefer `getByRole` and `getByTestId`; fall back to a stable `data-testid` attribute. Do not put waits, `console.log` or assertions about application state inside page objects.
+Create `src/pages/acme/LoginPage.ts` and `src/pages/acme/DashboardPage.ts`. Follow the existing pattern: a class that receives `Page`, exposes `Locator` properties, and offers intent-level methods. Prefer `getByRole` and `getByTestId`; fall back to a stable test-id attribute. Do not put waits, `console.log` or assertions about application state inside page objects.
+
+`getByTestId` reads a single attribute name, set globally in `playwright.config.ts` (`use.testIdAttribute`, currently `'data-test'` to match Sauce Demo's own markup). If Acme marks its elements with a different attribute (`data-testid`, `data-qa`, …), do not change the global value — it would break every existing Sauce Demo locator. Override it on Acme's own project instead:
+
+```ts
+{
+  name: 'acme',
+  use: { ...devices['Desktop Chrome'], testIdAttribute: 'data-testid' },
+  testMatch: ['acme/**/*.spec.ts'],
+}
+```
 
 ```ts
 import type { Locator, Page } from '@playwright/test';

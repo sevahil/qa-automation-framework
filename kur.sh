@@ -27,7 +27,15 @@ else
   npm install
 fi
 
-npx playwright install --with-deps
+if ! npx playwright install --with-deps; then
+  if [ -t 0 ]; then
+    fail "playwright tarayici/bagimlilik kurulumu basarisiz (yukarida hata var)"
+  fi
+  printf 'UYARI: sudo etkilesimli terminal gerektiriyor, sistem bagimliliklari atlaniyor.\n' >&2
+  printf 'UYARI: taraycilar kuruluyor, sistem kutuphaneleri kurulmuyor.\n' >&2
+  npx playwright install || fail "playwright tarayici kurulumu basarisiz"
+  printf 'UYARI: eksik sistem kutuphanesi olabilir. Terminalde elle calistir: npx playwright install --with-deps\n' >&2
+fi
 
 command -v node >/dev/null 2>&1 || fail "eksik bagimlilik: node"
 command -v npx >/dev/null 2>&1 || fail "eksik bagimlilik: npx"

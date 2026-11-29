@@ -89,7 +89,7 @@ Measured locally on the Chromium, API and setup projects against the live demo s
 | Same projects with `--repeat-each=3`                   | 241 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 24.6 s    |
 | `--project=setup --project=mobile` (Pixel 5 emulation) | 17 passed                                                               | 3.7 s     |
 
-Firefox and WebKit were not run locally: Playwright's browser install does not support this development host, so those two projects execute in CI on Ubuntu. Treat the cross-browser claim as CI-verified, not locally verified, until the first nightly run is green. Times depend on the network and on the shared demo hosts.
+Firefox and WebKit were not run locally: Playwright's browser install does not support this development host, so those two projects execute in CI on Ubuntu. A nightly CI run has completed with Chromium, Firefox and WebKit all passing, confirming cross-browser execution is green in CI. Times depend on the network and on the shared demo hosts.
 
 ## Security testing and findings
 
@@ -112,7 +112,7 @@ A host allow-list (`src/config/security-allowlist.ts`) is enforced in every secu
 
 CI uses `retries: 2`, `forbidOnly`, traces and video on first retry, and uploads reports even when tests fail.
 
-Live nightly report: `https://sevahil.github.io/qa-automation-framework/` (available after GitHub Pages is enabled in the repository settings with source set to GitHub Actions, and after the first nightly run completes). This link is a placeholder until then.
+Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https://sevahil.github.io/qa-automation-framework/). GitHub Pages is enabled with source set to GitHub Actions, and the first nightly publish succeeded; the link serves the current merged Playwright HTML report.
 
 ## Agent layer
 
@@ -145,7 +145,7 @@ Live nightly report: `https://sevahil.github.io/qa-automation-framework/` (avail
 - Sauce Demo has no public API, so there is no true API-to-UI data preparation. Combined scenarios seed browser state (cookie and local storage) instead.
 - Firefox and WebKit run in CI only; they could not be executed on the development machine (see measured results).
 - Agent auto-generation needs an external AI CLI (`AGENT_AI_CLI`) and Playwright's test agent definitions (`npx playwright init-agents`). Without them the pipeline generates nothing and says so.
-- GitHub Pages must be enabled in the repository settings before the nightly deploy step can publish the report.
+- GitHub Pages is enabled (source: GitHub Actions); the nightly deploy step publishes the merged report there.
 - Sauce Demo and Restful Booker credentials are the ones the sites publish themselves and are kept in typed config. A real target would take its credentials from the environment (see the new application guide).
 - The `ENV` variable (`local` or `ci`) is validated and exported but does not currently switch any targets.
 

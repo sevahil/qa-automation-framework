@@ -6,6 +6,8 @@ import { expect, test } from '../../src/fixtures';
 
 const CART_KEY = 'cart-contents';
 const BAD_AUTH_ATTEMPTS = 8;
+const BAD_LOGIN_ATTEMPTS = 6;
+const WRONG_PASSWORD_ERROR = 'Username and password do not match any user in this service';
 
 const finding = (description: string): void => {
   test.info().annotations.push({ type: 'finding', description });
@@ -68,6 +70,36 @@ test.describe('Sauce Demo cart tampering', () => {
     );
   });
   /* eslint-enable playwright/no-skipped-test, playwright/expect-expect */
+});
+
+test.describe('Sauce Demo login abuse', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test.beforeEach(() => {
+    assertAllowedHost(saucedemo.baseURL);
+  });
+
+  test('@security FINDING: repeated wrong-password login attempts are never throttled or locked out', async ({
+    page,
+    loginPage,
+    inventoryPage,
+  }) => {
+    const { username, password } = saucedemo.users.standard_user;
+    await loginPage.goto();
+
+    for (let attempt = 0; attempt < BAD_LOGIN_ATTEMPTS; attempt += 1) {
+      await loginPage.login(username, `wrong-${attempt}`);
+      await expect(loginPage.errorMessage).toContainText(WRONG_PASSWORD_ERROR);
+    }
+
+    await loginPage.login(username, password);
+
+    await expect(page).toHaveURL(/inventory\.html$/);
+    await expect(inventoryPage.items.first()).toBeVisible();
+    finding(
+      `${BAD_LOGIN_ATTEMPTS} consecutive wrong-password login attempts for "${username}" were all answered with the identical error and a correct password immediately succeeded afterwards: no lockout, throttling or CAPTCHA on the Sauce Demo login form`,
+    );
+  });
 });
 
 test.describe('Restful Booker abuse cases', () => {

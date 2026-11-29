@@ -75,9 +75,9 @@ Counts are the number of distinct tests in the repository, from `npx playwright 
 | Visual               | 3     | `tests/visual`        | `@visual`               | Masked component snapshots, Chromium on Linux baselines only.                                |
 | Agent gate           | 9     | `tests/agent`         | none                    | Unit tests of the gate rules (pure functions).                                               |
 | Setup                | 1     | `tests/auth.setup.ts` | none                    | Logs in once and saves `storageState`.                                                       |
-| Total distinct tests | 83    |                       |                         | 13 are `@smoke`, 38 are `@regression` (Chromium and API projects).                           |
+| Total distinct tests | 84    |                       |                         | 13 are `@smoke`, 38 are `@regression` (Chromium and API projects).                           |
 
-Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 131 test executions across the six projects (setup 1, chromium 50, firefox 16, webkit 16, mobile 16, api 32).
+Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 132 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 32).
 
 ### Measured results
 
@@ -85,15 +85,15 @@ Measured locally on the Chromium, API and setup projects against the live demo s
 
 | Run                                                    | Result                                                                  | Wall time |
 | ------------------------------------------------------ | ----------------------------------------------------------------------- | --------- |
-| `--project=setup --project=chromium --project=api`     | 81 passed, 2 skipped (the two not-applicable abuse cases), 0 failed     | 9.1 s     |
-| Same projects with `--repeat-each=3`                   | 241 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 24.6 s    |
+| `--project=setup --project=chromium --project=api`     | 82 passed, 2 skipped (the two not-applicable abuse cases), 0 failed     | 9.2 s     |
+| Same projects with `--repeat-each=3`                   | 244 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 25.0 s    |
 | `--project=setup --project=mobile` (Pixel 5 emulation) | 17 passed                                                               | 3.7 s     |
 
 Firefox and WebKit were not run locally: Playwright's browser install does not support this development host, so those two projects execute in CI on Ubuntu. A nightly CI run has completed with Chromium, Firefox and WebKit all passing, confirming cross-browser execution is green in CI. Times depend on the network and on the shared demo hosts.
 
 ## Security testing and findings
 
-The two targets are public sites built for practice. The security suite reproduces known weaknesses and checks that the controls that do exist work. See [docs/findings.md](docs/findings.md) for the full register of 24 documented findings (8 on Sauce Demo, 16 on Restful Booker).
+The two targets are public sites built for practice. The security suite reproduces known weaknesses and checks that the controls that do exist work. See [docs/findings.md](docs/findings.md) for the full register of 25 documented findings (9 on Sauce Demo, 16 on Restful Booker).
 
 How to read the results:
 
@@ -151,7 +151,7 @@ Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https:
 
 ## For a CV or LinkedIn (real numbers only)
 
-> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility and visual testing: 83 distinct automated tests, 131 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 81 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (241 passed, 0 failed). Documented 24 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, and GitHub Actions CI with a PR smoke job and a sharded three-browser nightly that publishes a merged report.
+> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility and visual testing: 84 distinct automated tests, 132 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 82 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (244 passed, 0 failed). Documented 25 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, and GitHub Actions CI with a PR smoke job and a sharded three-browser nightly that publishes a merged report.
 
 ## License
 

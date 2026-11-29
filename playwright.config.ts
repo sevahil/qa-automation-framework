@@ -16,6 +16,7 @@ export default defineConfig({
   expect: { timeout: saucedemo.timeouts.expect },
   use: {
     baseURL: saucedemo.baseURL,
+    testIdAttribute: 'data-test',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'on-first-retry',

@@ -17,7 +17,7 @@
     "test:a11y": "playwright test --grep @a11y --project=chromium",
     "test:visual": "playwright test --grep @visual --project=chromium",
     "test:visual:update": "bash scripts/visual-update.sh",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

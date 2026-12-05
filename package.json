@@ -5,6 +5,14 @@
   "license": "MIT",
   "private": true,
   "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sevahil/qa-automation-framework.git"
+  },
+  "homepage": "https://sevahil.github.io/qa-automation-framework/",
+  "bugs": {
+    "url": "https://github.com/sevahil/qa-automation-framework/issues"
+  },
   "engines": {
     "node": ">=20"
   },

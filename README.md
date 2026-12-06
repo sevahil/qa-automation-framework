@@ -110,6 +110,8 @@ Hand-written findings are complemented, not replaced, by three automated scanner
 
 OSV-Scanner adds a fourth, different kind of scan: not of the two live targets, but of this repo's own `package-lock.json`, for known-vulnerable dependencies (SARIF uploaded alongside nuclei's). It is report-only (`fail-on-vuln: false`) and complements Dependabot, which handles the actual version bumps (see [CI](#ci)).
 
+The repository itself also has GitHub's native security features turned on: secret scanning with push protection (blocks a commit containing a credential before it lands), CodeQL default setup (SAST on this framework's own TypeScript/JavaScript source and its Actions workflows — live-verified clean, 0 findings on both), and Dependabot security updates (immediate PRs for security advisories, on top of the weekly version-update schedule). All of this surfaces in the repo's [Security tab](https://github.com/sevahil/qa-automation-framework/security).
+
 ## Mutation testing, performance budget and supply-chain scan
 
 Three more nightly, report-only checks, each covering a gap the layers above don't:

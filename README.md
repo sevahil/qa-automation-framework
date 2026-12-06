@@ -73,15 +73,15 @@ Counts are the number of distinct tests in the repository, from `npx playwright 
 | Layer                | Tests | Where                 | Tag                     | Notes                                                                                        |
 | -------------------- | ----- | --------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
 | UI (Sauce Demo)      | 16    | `tests/ui`            | `@smoke`, `@regression` | Login (data-driven), sort, cart, checkout totals, logout, `problem_user`. Run on 4 projects. |
-| API (Restful Booker) | 23    | `tests/api`           | `@smoke`, `@regression` | Auth, CRUD, negative behaviour, response schema validation.                                  |
+| API (Restful Booker) | 25    | `tests/api`           | `@smoke`, `@regression` | Auth, CRUD, negative behaviour, response schema validation, concurrent-request races.        |
 | Security and abuse   | 26    | `tests/security`      | `@security`             | 9 positive controls, 15 finding tests, 2 skipped as not applicable with a stated reason.     |
 | Accessibility        | 5     | `tests/accessibility` | `@a11y`                 | axe-core, WCAG 2 A and AA tags, fails on serious and critical violations, 5 page states.     |
 | Visual               | 3     | `tests/visual`        | `@visual`               | Masked component snapshots, Chromium on Linux baselines only.                                |
 | Agent gate           | 9     | `tests/agent`         | none                    | Unit tests of the gate rules (pure functions).                                               |
 | Setup                | 1     | `tests/auth.setup.ts` | none                    | Logs in once and saves `storageState`.                                                       |
-| Total distinct tests | 84    |                       |                         | 13 are `@smoke`, 38 are `@regression` (Chromium and API projects).                           |
+| Total distinct tests | 86    |                       |                         | 13 are `@smoke`, 40 are `@regression` (Chromium and API projects).                           |
 
-Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 132 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 32).
+Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 134 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 34).
 
 ### Measured results
 

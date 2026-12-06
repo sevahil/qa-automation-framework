@@ -293,7 +293,7 @@ jobs:
   nuclei-scan:
     name: nuclei template scan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       security-events: write
@@ -307,8 +307,9 @@ jobs:
         with:
           args: >-
             -target https://www.saucedemo.com -target https://restful-booker.herokuapp.com
+            -as
             -etags intrusive,fuzz,dos
-            -rate-limit 20
+            -rate-limit 40
             -timeout 10
             -sarif-export results.sarif
 
@@ -353,7 +354,7 @@ jobs:
   mutation-testing:
     name: Stryker mutation testing
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

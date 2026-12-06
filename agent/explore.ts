@@ -1,4 +1,6 @@
 import { chromium, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
+import { mkdir, writeFile } from 'fs/promises';
+import { join } from 'path';
 import { assertAllowedHost } from '../src/config/security-allowlist';
 
 interface CliArgs {
@@ -37,6 +39,7 @@ interface Finding {
   severity: string;
   confirmations: string;
   actions: ActionDecision[];
+  evidence: { afterText: string; consoleMessages: string[] };
 }
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
@@ -97,7 +100,7 @@ const askOllama = async (model: string, prompt: string): Promise<string> => {
   return body.response;
 };
 
-const listElements = async (page: Page): Promise<ElementSummary[]> =>
+const extractElements = (page: Page): Promise<ElementSummary[]> =>
   page.evaluate(() =>
     Array.from(document.querySelectorAll('input, button, a, select, textarea')).map(
       (el, index) => ({
@@ -111,8 +114,23 @@ const listElements = async (page: Page): Promise<ElementSummary[]> =>
     ),
   );
 
-const bodyText = async (page: Page): Promise<string> =>
+const extractBodyText = async (page: Page): Promise<string> =>
   (await page.locator('body').innerText()).trim().slice(0, 1200);
+
+const retryAfterNavigation = async <T>(page: Page, extract: () => Promise<T>): Promise<T> => {
+  try {
+    return await extract();
+  } catch {
+    await page.waitForLoadState('domcontentloaded', { timeout: 10_000 }).catch(() => {});
+    return extract();
+  }
+};
+
+const listElements = (page: Page): Promise<ElementSummary[]> =>
+  retryAfterNavigation(page, () => extractElements(page));
+
+const bodyText = (page: Page): Promise<string> =>
+  retryAfterNavigation(page, () => extractBodyText(page));
 
 const decideNextAction = async (
   model: string,
@@ -234,6 +252,48 @@ const replayAndJudge = async (
   return result;
 };
 
+const renderAction = (action: ActionDecision): string =>
+  action.action === 'fill' ? `Fill "${action.value}" — ${action.description}` : action.description;
+
+const writeReport = async (args: CliArgs, findings: Finding[]): Promise<string> => {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outDir = join(__dirname, 'explore-results', stamp);
+  await mkdir(outDir, { recursive: true });
+  await writeFile(
+    join(outDir, 'findings.json'),
+    JSON.stringify({ url: args.url, findings }, null, 2),
+  );
+
+  const markdown = [
+    `# Explore findings: ${args.url}`,
+    '',
+    'Candidates from an LLM judge, reproduced 3/3 unless noted - triage by hand before acting on any of these.',
+    '',
+    ...findings.flatMap((finding, i) => [
+      `## ${i + 1}. [${finding.severity}] (${finding.confirmations}) ${finding.description}`,
+      '',
+      `**Reason:** ${finding.reason}`,
+      '',
+      '**Action sequence:**',
+      ...finding.actions.map((action, j) => `${j + 1}. ${renderAction(action)}`),
+      '',
+      '**Page text after the action:**',
+      '```',
+      finding.evidence.afterText,
+      '```',
+      '',
+      '**Console messages since the action:**',
+      '```',
+      finding.evidence.consoleMessages.join('\n') || '(none)',
+      '```',
+      '',
+    ]),
+  ].join('\n');
+  await writeFile(join(outDir, 'report.md'), markdown);
+
+  return outDir;
+};
+
 const main = async (): Promise<void> => {
   const args = parseArgs(process.argv.slice(2));
 
@@ -263,49 +323,58 @@ const main = async (): Promise<void> => {
   const deadline = Date.now() + args.timeMs;
 
   while (Date.now() < deadline && actionCount < args.maxActions) {
-    const elements = await listElements(page);
-    const text = await bodyText(page);
-    const decision = await decideNextAction(
-      args.model,
-      args.mission,
-      args.url,
-      text,
-      elements,
-      sequence.map((a) => a.description),
-    );
-    if (!decision) continue;
+    try {
+      const elements = await listElements(page);
+      const text = await bodyText(page);
+      const decision = await decideNextAction(
+        args.model,
+        args.mission,
+        args.url,
+        text,
+        elements,
+        sequence.map((a) => a.description),
+      );
+      if (!decision) continue;
 
-    consoleBuffer.length = 0;
-    const ok = await execute(page, elements, decision);
-    actionCount += 1;
-    if (!ok) continue;
+      consoleBuffer.length = 0;
+      const ok = await execute(page, elements, decision);
+      actionCount += 1;
+      if (!ok) continue;
 
-    sequence = [...sequence, decision];
-    const afterText = await bodyText(page);
-    const verdict = await judge(args.model, decision.description, afterText, [...consoleBuffer]);
-    process.stdout.write(
-      `  [${actionCount}/${args.maxActions}] ${decision.description} -> ${verdict?.looksWrong ? 'looks wrong, reproducing' : 'ok'}\n`,
-    );
+      sequence = [...sequence, decision];
+      const afterText = await bodyText(page);
+      const consoleAtJudgement = [...consoleBuffer];
+      const verdict = await judge(args.model, decision.description, afterText, consoleAtJudgement);
+      process.stdout.write(
+        `  [${actionCount}/${args.maxActions}] ${decision.description} -> ${verdict?.looksWrong ? 'looks wrong, reproducing' : 'ok'}\n`,
+      );
 
-    if (verdict?.looksWrong) {
-      let confirmations = 1;
-      for (let i = 0; i < 2; i += 1) {
-        const replay = await replayAndJudge(browser, args, sequence);
-        if (replay?.looksWrong) confirmations += 1;
+      if (verdict?.looksWrong) {
+        let confirmations = 1;
+        for (let i = 0; i < 2; i += 1) {
+          const replay = await replayAndJudge(browser, args, sequence);
+          if (replay?.looksWrong) confirmations += 1;
+        }
+        if (confirmations >= 2) {
+          findings.push({
+            description: decision.description,
+            reason: verdict.reason,
+            severity: verdict.severity,
+            confirmations: `${confirmations}/3`,
+            actions: sequence,
+            evidence: { afterText, consoleMessages: consoleAtJudgement },
+          });
+        }
+        await page.goto(args.url, { timeout: 15_000 });
+        sequence = [];
+      } else if (sequence.length >= 6) {
+        await page.goto(args.url, { timeout: 15_000 });
+        sequence = [];
       }
-      if (confirmations >= 2) {
-        findings.push({
-          description: decision.description,
-          reason: verdict.reason,
-          severity: verdict.severity,
-          confirmations: `${confirmations}/3`,
-          actions: sequence,
-        });
-      }
-      await page.goto(args.url, { timeout: 15_000 });
-      sequence = [];
-    } else if (sequence.length >= 6) {
-      await page.goto(args.url, { timeout: 15_000 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stdout.write(`  (recovering from an unexpected error: ${message.split('\n')[0]})\n`);
+      await page.goto(args.url, { timeout: 15_000 }).catch(() => {});
       sequence = [];
     }
   }
@@ -321,8 +390,9 @@ const main = async (): Promise<void> => {
     );
   }
   if (findings.length > 0) {
+    const outDir = await writeReport(args, findings);
     process.stdout.write(
-      '\nThese are candidates from an LLM judge, not pre-verified claims - triage by hand.\n',
+      `\nThese are candidates from an LLM judge, not pre-verified claims - triage by hand.\nEvidence (action sequence, after-text, console messages) written to ${outDir}\n`,
     );
   }
 };

@@ -21,6 +21,7 @@ stryker-report
 .stryker-tmp
 results.sarif
 results.json
+.lighthouseci
 
 #GITHUB-AKTAR-BASLANGIC
 # github-aktar.sh üretti — bu blok her aktarımda yenilenir.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REQUIRED_NODE_MAJOR=20
+REQUIRED_NODE_MAJOR=22
 
 fail() {
   printf 'HATA: %s\n' "$1" >&2

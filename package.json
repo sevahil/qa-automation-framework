@@ -14,7 +14,7 @@
     "url": "https://github.com/sevahil/qa-automation-framework/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "test": "playwright test",
@@ -33,12 +33,15 @@
     "verify": "npm run lint && npm run typecheck && npm run test:smoke",
     "test:regression": "playwright test --grep @regression",
     "auto": "ts-node agent/auto.ts",
+    "explore": "ts-node agent/explore.ts",
     "merge-reports": "playwright merge-reports --reporter html ./all-blob-reports"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
     "@types/node": "^26.6.11",
     "allure-playwright": "^3.16.0",
     "dotenv": "^18.0.10",

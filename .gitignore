@@ -16,6 +16,11 @@ agent/generated
 .DS_Store
 agent/report.md
 agent/generated-results
+.hercules
+stryker-report
+.stryker-tmp
+results.sarif
+results.json
 
 #GITHUB-AKTAR-BASLANGIC
 # github-aktar.sh üretti — bu blok her aktarımda yenilenir.

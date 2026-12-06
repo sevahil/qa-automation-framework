@@ -101,6 +101,8 @@ The guard is called in the `beforeEach` of every security spec and by the agent 
 - A draft is kept only if it passes the static gate and is green in three consecutive repeats (`--repeat-each=3`, via `agent/runtime.ts`).
 - Output goes to `agent/generated/` and `agent/report.md`, both gitignored. Nothing is auto-committed or auto-merged. A human must read the assertions before moving a kept draft into `tests/`, because the gate proves hygiene and stability, not that an assertion is meaningful.
 
+`agent/explore.ts` (`npm run explore`) is a separate, smaller script with the same allow-list check but a different purpose: it execs a locally, separately installed `hercules` CLI ([testzeus-hercules](https://github.com/test-zeus-ai/testzeus-hercules), Apache-2.0) to run an LLM-driven exploratory session against a live target and surface real bugs as failing cases. Unlike the gate above, it needs a local model server and is never run in CI.
+
 ## CI topology
 
 ```mermaid
@@ -121,15 +123,23 @@ flowchart LR
   B --> MR["merge-reports to one HTML report, allure generate, ctrf merge"]
   MR --> PG["upload-pages-artifact (playwright-report + allure), deploy-pages"]
   NIGHT --> ZF["zap-full-scan: zaproxy/action-full-scan x2 targets (active, report-only)"]
+  NIGHT --> NUC["nuclei-scan: template scan x2 targets, SARIF to code scanning (report-only)"]
   NIGHT --> K6["k6-smoke-load: booking-smoke.js against Restful Booker"]
   NIGHT --> ST["schemathesis: fuzz openapi/restful-booker.yaml (bounded, report-only)"]
+  NIGHT --> MUT["mutation-testing: stryker run on agent/gate.ts (report-only)"]
+  NIGHT --> LH["lighthouse: performance budget on the login page (report-only)"]
+  NIGHT --> OSV["osv-scanner: dependency scan of package-lock.json, SARIF (report-only)"]
 
   MANUAL --> R["chosen tag on chromium + api"]
   R --> RA["report artifact"]
+
+  DBPR["Dependabot PR's pr.yml completes"] --> DBAM["dependabot-auto-merge.yml"]
+  DBAM --> DBM["squash-merge safe bumps (GH Actions always, npm minor/patch)"]
 ```
 
 - `pr.yml`: on push and pull request to `main`, runs install, lint, typecheck, the smoke suite on chromium and api, and publishes a CTRF pass/fail/flaky PR comment. A parallel `zap-baseline` job runs a passive OWASP ZAP scan against both targets. The concurrency group cancels superseded runs.
-- `nightly.yml`: runs daily and on demand. The `test` matrix (three browsers x two shards, plus api on chromium) uploads a blob report, Allure results and a CTRF report per shard. The `merge` job combines the blob reports into one Playwright HTML report, generates the Allure report (`allure-commandline`, needs a Java runtime via `actions/setup-java`), merges the per-shard CTRF reports (`ctrf-cli merge`) into one job-summary post, and deploys both the Playwright and Allure reports to GitHub Pages (Playwright at the root, Allure under `/allure/`). Three further jobs run in parallel, independent of the test matrix: `zap-full-scan` (active OWASP ZAP scan of both targets), `k6-smoke-load` (a short, read-only k6 load check of Restful Booker), and `schemathesis` (bounded property-based API fuzzing against the hand-written `openapi/restful-booker.yaml`). All three are report-only — `fail_action: false` / `continue-on-error: true` — because the targets are intentionally imperfect public demo sites; see [README.md](../README.md#security-testing-and-findings) for why their alerts stay out of the curated findings register.
+- `nightly.yml`: runs daily and on demand. The `test` matrix (three browsers x two shards, plus api on chromium) uploads a blob report, Allure results and a CTRF report per shard. The `merge` job combines the blob reports into one Playwright HTML report, generates the Allure report (`allure-commandline`, needs a Java runtime via `actions/setup-java`), merges the per-shard CTRF reports (`ctrf-cli merge`) into one job-summary post, and deploys both the Playwright and Allure reports to GitHub Pages (Playwright at the root, Allure under `/allure/`). Six further jobs run in parallel, independent of the test matrix: `zap-full-scan` (active OWASP ZAP scan of both targets), `nuclei-scan` (template-based scan of both targets, non-intrusive tags excluded, SARIF uploaded to the repo's Security tab), `k6-smoke-load` (a short, read-only k6 load check of Restful Booker), `schemathesis` (bounded property-based API fuzzing against the hand-written `openapi/restful-booker.yaml`), `mutation-testing` (StrykerJS on `agent/gate.ts` via its command test runner, since there's no official Playwright Test runner plugin), `lighthouse` (performance/SEO/best-practices budget on the public login page only), and `osv-scanner` (a reusable-workflow call to `google/osv-scanner-action`, scanning this repo's own `package-lock.json`, not the live targets). All seven are report-only — `continue-on-error: true` or an equivalent non-failing input (`fail_action: false`, `thresholds.break: null`, `fail-on-vuln: false`) — because the live targets are intentionally imperfect public demo sites and the repo-scanning tools (Stryker, OSV-Scanner) are new enough that their first real numbers are being observed, not gated on yet; see [README.md](../README.md#security-testing-and-findings) for why the live-target scanners' alerts stay out of the curated findings register.
 - `manual.yml`: `workflow_dispatch` with a tag and an environment input, for ad-hoc runs.
+- `dependabot-auto-merge.yml`: triggered by `workflow_run` once `pr.yml` completes on a Dependabot PR (never checks out PR code). Squash-merges GitHub Actions bumps (that PR's own CI pass is the evidence its new tag works) and npm bumps whose major version is unchanged; an npm major bump is left for manual review, since a passing build doesn't prove a major rewrite is wanted.
 
-All workflows use least-privilege `permissions`, Node 20, `npm ci`, a Playwright browser cache keyed by the locked Playwright version, and `if: !cancelled()` on report uploads so failures still produce artifacts. GitHub Pages must be enabled in the repository settings before the deploy step can succeed. Dependabot (`.github/dependabot.yml`) keeps the npm and github-actions dependencies current on a weekly schedule.
+All workflows use least-privilege `permissions`, Node 26 (the current Active LTS; `engines.node` requires >=22, Stryker's own floor), `npm ci`, a Playwright browser cache keyed by the locked Playwright version, and `if: !cancelled()` on report uploads so failures still produce artifacts. GitHub Pages must be enabled in the repository settings before the deploy step can succeed. Dependabot (`.github/dependabot.yml`) keeps the npm and github-actions dependencies current on a weekly schedule.

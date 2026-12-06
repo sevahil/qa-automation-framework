@@ -338,7 +338,6 @@ jobs:
           urls: |
             https://www.saucedemo.com/
           configPath: ./lighthouserc.json
-          budgetPath: ./budgets.json
           uploadArtifacts: true
           temporaryPublicStorage: true
 

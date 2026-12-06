@@ -1,12 +1,45 @@
-import { spawnSync } from 'child_process';
+import { chromium, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
 import { assertAllowedHost } from '../src/config/security-allowlist';
 
 interface CliArgs {
   url: string;
   mission: string;
-  time: string;
-  workers: string;
+  timeMs: number;
+  model: string;
+  maxActions: number;
 }
+
+interface ElementSummary {
+  index: number;
+  tag: string;
+  type: string;
+  name: string;
+  placeholder: string;
+  text: string;
+}
+
+interface ActionDecision {
+  action: 'fill' | 'click' | 'reload' | 'goBack';
+  elementIndex?: number;
+  value?: string;
+  description: string;
+}
+
+interface Judgement {
+  looksWrong: boolean;
+  reason: string;
+  severity: 'P1' | 'P2' | 'P3';
+}
+
+interface Finding {
+  description: string;
+  reason: string;
+  severity: string;
+  confirmations: string;
+  actions: ActionDecision[];
+}
+
+const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 
 const fail = (message: string): never => {
   process.stderr.write(`explore: ${message}\n`);
@@ -33,23 +66,178 @@ const parseArgs = (argv: string[]): CliArgs => {
   }
   const url = (values.get('url') ?? '').trim();
   if (url.length === 0) fail('missing required --url <target>');
+  const timeMinutes = Number(values.get('time') ?? '10');
   return {
     url,
-    mission: values.get('mission') ?? 'p1',
-    time: values.get('time') ?? '10m',
-    workers: values.get('workers') ?? '1',
+    mission:
+      values.get('mission') ??
+      'explore the page with unusual inputs and out-of-order actions, looking for real bugs',
+    timeMs: (Number.isFinite(timeMinutes) ? timeMinutes : 10) * 60_000,
+    model: values.get('model') ?? 'qwen2.5:14b',
+    maxActions: Number(values.get('max-actions') ?? '60'),
   };
 };
 
-const commandExists = (binary: string): boolean => {
-  const probe = spawnSync('sh', ['-c', 'command -v "$0"', binary], { encoding: 'utf8' });
-  return probe.status === 0;
+const askOllama = async (model: string, prompt: string): Promise<string> => {
+  const response = await fetch(`${OLLAMA_URL}/api/generate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      prompt,
+      format: 'json',
+      stream: false,
+      options: { temperature: 0.4 },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Ollama request failed: ${response.status} ${await response.text()}`);
+  }
+  const body = (await response.json()) as { response: string };
+  return body.response;
 };
 
-const main = (): void => {
+const listElements = async (page: Page): Promise<ElementSummary[]> =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('input, button, a, select, textarea')).map(
+      (el, index) => ({
+        index,
+        tag: el.tagName.toLowerCase(),
+        type: el.getAttribute('type') ?? '',
+        name: el.getAttribute('name') ?? el.getAttribute('data-test') ?? el.id ?? '',
+        placeholder: el.getAttribute('placeholder') ?? '',
+        text: (el.textContent ?? '').trim().slice(0, 40),
+      }),
+    ),
+  );
+
+const bodyText = async (page: Page): Promise<string> =>
+  (await page.locator('body').innerText()).trim().slice(0, 1200);
+
+const decideNextAction = async (
+  model: string,
+  mission: string,
+  url: string,
+  text: string,
+  elements: ElementSummary[],
+  history: string[],
+): Promise<ActionDecision | null> => {
+  const prompt = `You are an exploratory tester probing a web page for real bugs. Mission: ${mission}.
+
+Current page state:
+URL: ${url}
+Visible text (truncated): """${text}"""
+
+Interactive elements (choose by index):
+${elements.map((e) => `${e.index}: <${e.tag}${e.type ? ` type=${e.type}` : ''}> name="${e.name}" placeholder="${e.placeholder}" text="${e.text}"`).join('\n')}
+
+Actions already tried in this sequence (most recent last):
+${history.length ? history.map((h) => `- ${h}`).join('\n') : '(none yet)'}
+
+Propose exactly ONE next action. Prefer unusual, edge-case, or out-of-order inputs: empty values, very long strings, whitespace-only, special characters, emoji, SQL/script-looking strings, double-submits, going back, reloading. Do not repeat an action already tried in this sequence.
+
+Respond with ONLY this JSON shape, no other text:
+{"action": "fill" | "click" | "reload" | "goBack", "elementIndex": <number, required for fill/click>, "value": "<string, required for fill>", "description": "<short human-readable description of this action>"}`;
+
+  try {
+    const raw = await askOllama(model, prompt);
+    const decision = JSON.parse(raw) as ActionDecision;
+    if (!['fill', 'click', 'reload', 'goBack'].includes(decision.action)) return null;
+    return decision;
+  } catch {
+    return null;
+  }
+};
+
+const judge = async (
+  model: string,
+  actionDescription: string,
+  afterText: string,
+  consoleSince: string[],
+): Promise<Judgement | null> => {
+  const prompt = `You are reviewing whether a web app's behaviour after a test action is a real bug, for exploratory testing.
+
+Action taken: ${actionDescription}
+
+Page state after the action:
+Visible text (truncated): """${afterText}"""
+Console messages since the action: ${consoleSince.length ? consoleSince.join('\n') : '(none)'}
+
+Important: an app correctly rejecting invalid input with a clear error message (e.g. "X is required", "invalid value") is CORRECT behaviour, not a bug - do not flag it. Only flag genuine problems: a crash, a wrong or garbled result, data corruption, a security leak, a confusing or broken UI state, or an unexpected console error unrelated to normal validation.
+
+Respond with ONLY this JSON shape, no other text:
+{"looksWrong": true | false, "reason": "<short explanation>", "severity": "P1" | "P2" | "P3"}`;
+
+  try {
+    const raw = await askOllama(model, prompt);
+    return JSON.parse(raw) as Judgement;
+  } catch {
+    return null;
+  }
+};
+
+const execute = async (
+  page: Page,
+  elements: ElementSummary[],
+  decision: ActionDecision,
+): Promise<boolean> => {
+  try {
+    if (decision.action === 'reload') {
+      await page.reload({ timeout: 10_000 });
+      return true;
+    }
+    if (decision.action === 'goBack') {
+      await page.goBack({ timeout: 10_000 });
+      return true;
+    }
+    if (decision.elementIndex === undefined || !elements[decision.elementIndex]) return false;
+    const locator = page.locator('input, button, a, select, textarea').nth(decision.elementIndex);
+    if (decision.action === 'fill') {
+      await locator.fill(decision.value ?? '', { timeout: 5_000 });
+      return true;
+    }
+    if (decision.action === 'click') {
+      await locator.click({ timeout: 5_000 });
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+};
+
+const attachConsoleCapture = (page: Page, buffer: string[]): void => {
+  page.on('console', (msg: ConsoleMessage) => {
+    if (msg.type() === 'error' || msg.type() === 'warning') {
+      buffer.push(`[${msg.type()}] ${msg.text()}`);
+    }
+  });
+};
+
+const replayAndJudge = async (
+  browser: Browser,
+  args: CliArgs,
+  actions: ActionDecision[],
+): Promise<Judgement | null> => {
+  const page = await browser.newPage();
+  const consoleBuffer: string[] = [];
+  attachConsoleCapture(page, consoleBuffer);
+  await page.goto(args.url, { timeout: 15_000 });
+  let elements = await listElements(page);
+  for (const action of actions) {
+    await execute(page, elements, action);
+    elements = await listElements(page);
+  }
+  const text = await bodyText(page);
+  const result = await judge(args.model, actions.at(-1)?.description ?? '', text, consoleBuffer);
+  await page.close();
+  return result;
+};
+
+const main = async (): Promise<void> => {
   const args = parseArgs(process.argv.slice(2));
 
-  process.stdout.write('[1/3] Validate target against the security allow-list\n');
+  process.stdout.write('[1/2] Validate target against the security allow-list\n');
   try {
     assertAllowedHost(args.url);
   } catch (error) {
@@ -59,44 +247,84 @@ const main = (): void => {
   }
   process.stdout.write(`allowed: ${args.url}\n`);
 
-  process.stdout.write('[2/3] Check that the Hercules CLI is installed\n');
-  if (!commandExists('hercules')) {
-    fail(
-      'the "hercules" CLI is not on PATH. This wraps a local, standalone install of ' +
-        'test-zeus-ai/testzeus-hercules (Apache-2.0); it is not part of this repo and not run ' +
-        'in CI. Install it in its own virtualenv and activate that before running this script. ' +
-        'It also needs a running local model server; see `hercules doctor`.',
+  process.stdout.write(
+    `[2/2] Exploring ${args.url} for up to ${args.timeMs / 60_000} min with model "${args.model}", mission "${args.mission}"\n`,
+  );
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const consoleBuffer: string[] = [];
+  attachConsoleCapture(page, consoleBuffer);
+  await page.goto(args.url, { timeout: 15_000 });
+
+  const findings: Finding[] = [];
+  let sequence: ActionDecision[] = [];
+  let actionCount = 0;
+  const deadline = Date.now() + args.timeMs;
+
+  while (Date.now() < deadline && actionCount < args.maxActions) {
+    const elements = await listElements(page);
+    const text = await bodyText(page);
+    const decision = await decideNextAction(
+      args.model,
+      args.mission,
+      args.url,
+      text,
+      elements,
+      sequence.map((a) => a.description),
     );
+    if (!decision) continue;
+
+    consoleBuffer.length = 0;
+    const ok = await execute(page, elements, decision);
+    actionCount += 1;
+    if (!ok) continue;
+
+    sequence = [...sequence, decision];
+    const afterText = await bodyText(page);
+    const verdict = await judge(args.model, decision.description, afterText, [...consoleBuffer]);
+    process.stdout.write(
+      `  [${actionCount}/${args.maxActions}] ${decision.description} -> ${verdict?.looksWrong ? 'looks wrong, reproducing' : 'ok'}\n`,
+    );
+
+    if (verdict?.looksWrong) {
+      let confirmations = 1;
+      for (let i = 0; i < 2; i += 1) {
+        const replay = await replayAndJudge(browser, args, sequence);
+        if (replay?.looksWrong) confirmations += 1;
+      }
+      if (confirmations >= 2) {
+        findings.push({
+          description: decision.description,
+          reason: verdict.reason,
+          severity: verdict.severity,
+          confirmations: `${confirmations}/3`,
+          actions: sequence,
+        });
+      }
+      await page.goto(args.url, { timeout: 15_000 });
+      sequence = [];
+    } else if (sequence.length >= 6) {
+      await page.goto(args.url, { timeout: 15_000 });
+      sequence = [];
+    }
   }
 
-  const hostname = new URL(args.url).hostname;
+  await browser.close();
+
   process.stdout.write(
-    `[3/3] Explore ${args.url} for ${args.time} with ${args.workers} worker(s), mission "${args.mission}"\n`,
+    `\nDone: ${actionCount} action(s) tried, ${findings.length} finding(s) confirmed.\n`,
   );
-  const result = spawnSync(
-    'hercules',
-    [
-      'explore',
-      'start',
-      '--base-url',
-      args.url,
-      '--mission',
-      args.mission,
-      '-t',
-      args.time,
-      '-w',
-      args.workers,
-      '--allow-hosts',
-      hostname,
-      // Both allow-listed hosts are public demo/practice sites published specifically to be
-      // tested against (same basis as the rest of this repo's security suite), so this is a
-      // real authorization, not a false ownership claim.
-      '--i-own-this-environment',
-      '--yes',
-    ],
-    { stdio: 'inherit' },
-  );
-  process.exit(result.status ?? 1);
+  for (const finding of findings) {
+    process.stdout.write(
+      `  [${finding.severity}] (${finding.confirmations}) ${finding.description} — ${finding.reason}\n`,
+    );
+  }
+  if (findings.length > 0) {
+    process.stdout.write(
+      '\nThese are candidates from an LLM judge, not pre-verified claims - triage by hand.\n',
+    );
+  }
 };
 
 main();

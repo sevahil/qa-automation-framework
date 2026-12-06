@@ -16,7 +16,6 @@ agent/generated
 .DS_Store
 agent/report.md
 agent/generated-results
-.hercules
 stryker-report
 .stryker-tmp
 results.sarif

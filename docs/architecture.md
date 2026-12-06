@@ -101,7 +101,7 @@ The guard is called in the `beforeEach` of every security spec and by the agent 
 - A draft is kept only if it passes the static gate and is green in three consecutive repeats (`--repeat-each=3`, via `agent/runtime.ts`).
 - Output goes to `agent/generated/` and `agent/report.md`, both gitignored. Nothing is auto-committed or auto-merged. A human must read the assertions before moving a kept draft into `tests/`, because the gate proves hygiene and stability, not that an assertion is meaningful.
 
-`agent/explore.ts` (`npm run explore`) is a separate, smaller script with the same allow-list check but a different purpose: it execs a locally, separately installed `hercules` CLI ([testzeus-hercules](https://github.com/test-zeus-ai/testzeus-hercules), Apache-2.0) to run an LLM-driven exploratory session against a live target and surface real bugs as failing cases. Unlike the gate above, it needs a local model server and is never run in CI.
+`agent/explore.ts` (`npm run explore`) is a separate, smaller script with the same allow-list check but a different purpose: a small custom orchestrator (Playwright plus two kinds of call to a local Ollama model — "what to try next" and "does this look wrong") runs an LLM-driven exploratory session against a live target. Each step the model picks from the page's real interactive elements by index rather than inventing a selector, and a candidate finding is replayed twice more from a fresh page load before being reported. Unlike the gate above, it needs a local model server and is never run in CI.
 
 ## CI topology
 

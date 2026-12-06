@@ -1,0 +1,250 @@
+openapi: 3.0.3
+info:
+  title: Restful Booker
+  version: '1.0'
+  description: >
+    Hand-written OpenAPI spec for restful-booker.herokuapp.com, reverse-engineered from its
+    documented behaviour (https://restful-booker.herokuapp.com/apidoc/index.html) and the
+    responses this repo's own tests observe. Restful Booker publishes no OpenAPI/Swagger
+    document of its own, so this file exists only to drive Schemathesis fuzzing
+    (see docs/findings.md and the api-authz/booking-negative specs for the hand-written
+    coverage this complements). It documents the real, sometimes inconsistent status codes
+    (e.g. DELETE returns 201, not 204) rather than what a conventional REST API "should" return.
+servers:
+  - url: https://restful-booker.herokuapp.com
+paths:
+  /ping:
+    get:
+      security: []
+      operationId: ping
+      summary: Health check
+      responses:
+        '201':
+          description: Service is up. Restful Booker returns 201, not 200, for this check.
+  /auth:
+    post:
+      security: []
+      operationId: createToken
+      summary: Exchange credentials for an auth token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: >
+            Always 200, even for bad credentials — see the repo's documented finding
+            F-API-01. Check the body to tell success from failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+  /booking:
+    get:
+      security: []
+      operationId: listBookings
+      summary: List booking ids, optionally filtered
+      parameters:
+        - name: firstname
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: lastname
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: checkin
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: checkout
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Array of booking ids matching the filter (or all, if no filter given).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingIdList'
+    post:
+      security: []
+      operationId: createBooking
+      summary: Create a booking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+      responses:
+        '200':
+          description: Created booking, echoed back with its new id. Not 201.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateBookingResponse'
+  /booking/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      security: []
+      operationId: getBooking
+      summary: Read a single booking
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '404':
+          description: No booking with this id.
+    put:
+      operationId: updateBooking
+      summary: Replace a booking
+      security:
+        - cookieToken: []
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+      responses:
+        '200':
+          description: The replaced booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '403':
+          description: Missing or invalid token/credentials.
+    patch:
+      operationId: patchBooking
+      summary: Partially update a booking
+      security:
+        - cookieToken: []
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingPatch'
+      responses:
+        '200':
+          description: The updated booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '403':
+          description: Missing or invalid token/credentials.
+    delete:
+      operationId: deleteBooking
+      summary: Delete a booking
+      security:
+        - cookieToken: []
+        - basicAuth: []
+      responses:
+        '201':
+          description: >
+            Deleted. Restful Booker returns 201, not 204, for a successful delete — see
+            the repo's documented finding F-API-14 for the companion inconsistency
+            (deleting an already-deleted booking returns 405, not 404).
+        '403':
+          description: Missing or invalid token/credentials.
+components:
+  securitySchemes:
+    cookieToken:
+      type: apiKey
+      in: cookie
+      name: token
+    basicAuth:
+      type: http
+      scheme: basic
+  schemas:
+    AuthRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        reason:
+          type: string
+    BookingDates:
+      type: object
+      required: [checkin, checkout]
+      properties:
+        checkin:
+          type: string
+        checkout:
+          type: string
+    Booking:
+      type: object
+      required: [firstname, lastname, totalprice, depositpaid, bookingdates]
+      properties:
+        firstname:
+          type: string
+        lastname:
+          type: string
+        totalprice:
+          type: number
+        depositpaid:
+          type: boolean
+        bookingdates:
+          $ref: '#/components/schemas/BookingDates'
+        additionalneeds:
+          type: string
+    BookingPatch:
+      type: object
+      properties:
+        firstname:
+          type: string
+        lastname:
+          type: string
+        totalprice:
+          type: number
+        depositpaid:
+          type: boolean
+        bookingdates:
+          $ref: '#/components/schemas/BookingDates'
+        additionalneeds:
+          type: string
+    CreateBookingResponse:
+      type: object
+      required: [bookingid, booking]
+      properties:
+        bookingid:
+          type: integer
+        booking:
+          $ref: '#/components/schemas/Booking'
+    BookingId:
+      type: object
+      properties:
+        bookingid:
+          type: integer
+    BookingIdList:
+      type: array
+      items:
+        $ref: '#/components/schemas/BookingId'

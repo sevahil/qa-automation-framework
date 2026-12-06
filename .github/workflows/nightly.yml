@@ -69,7 +69,8 @@ jobs:
       - name: Run regression shard
         env:
           GREP: ${{ matrix.grep }}
-        run: npx playwright test --project=setup --project=${{ matrix.project }} ${{ matrix.extraProject }} --grep "$GREP" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=blob
+          CTRF_OUTPUT_FILE: ctrf-report-${{ matrix.project }}-${{ matrix.shardIndex }}.json
+        run: npx playwright test --project=setup --project=${{ matrix.project }} ${{ matrix.extraProject }} --grep "$GREP" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
@@ -77,6 +78,24 @@ jobs:
         with:
           name: blob-report-${{ matrix.project }}-${{ matrix.shardIndex }}
           path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-results-${{ matrix.project }}-${{ matrix.shardIndex }}
+          path: allure-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload CTRF report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ctrf-${{ matrix.project }}-${{ matrix.shardIndex }}
+          path: ctrf
           retention-days: 7
           if-no-files-found: ignore
 
@@ -123,10 +142,59 @@ jobs:
           path: playwright-report/
           retention-days: 30
 
+      - name: Download Allure results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: allure-results-*
+          path: allure-results
+          merge-multiple: true
+
+      - name: Download CTRF reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ctrf-*
+          path: ctrf
+          merge-multiple: true
+
+      - name: Setup Java (for Allure)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Generate Allure report
+        run: npx --yes allure-commandline@2 generate ./allure-results --clean -o ./allure-report
+
+      - name: Upload Allure report
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 30
+
+      - name: Merge CTRF shard reports
+        run: npx --yes ctrf-cli merge ./ctrf --output ./ctrf/ctrf-report.json
+
+      - name: Publish CTRF job summary
+        if: ${{ !cancelled() }}
+        uses: ctrf-io/github-test-reporter@v1
+        with:
+          report-path: './ctrf/ctrf-report.json'
+          summary-report: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble Pages site
+        run: |
+          mkdir -p pages-site
+          cp -r playwright-report/. pages-site/
+          mkdir -p pages-site/allure
+          cp -r allure-report/. pages-site/allure/
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: playwright-report
+          path: pages-site
 
       - name: Deploy to GitHub Pages
         id: deployment
@@ -139,5 +207,85 @@ jobs:
             echo ""
             echo "Merged report: ${{ steps.deployment.outputs.page_url }}"
             echo ""
+            echo "Allure report: ${{ steps.deployment.outputs.page_url }}allure/"
+            echo ""
             echo "Shard results: ${{ needs.test.result }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  zap-full-scan:
+    name: zap full scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: ZAP full scan — Sauce Demo
+        uses: zaproxy/action-full-scan@v0.13.0
+        with:
+          target: 'https://www.saucedemo.com'
+          allow_issue_writing: false
+          fail_action: false
+          cmd_options: '-T 10'
+          artifact_name: zap_full_scan_saucedemo
+
+      - name: ZAP full scan — Restful Booker
+        uses: zaproxy/action-full-scan@v0.13.0
+        with:
+          target: 'https://restful-booker.herokuapp.com'
+          allow_issue_writing: false
+          fail_action: false
+          cmd_options: '-T 10'
+          artifact_name: zap_full_scan_restfulbooker
+
+  k6-smoke-load:
+    name: k6 smoke load test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 smoke load test
+        uses: grafana/run-k6-action@v1
+        with:
+          path: ./k6/booking-smoke.js
+
+  schemathesis:
+    name: schemathesis API fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run Schemathesis
+        run: >
+          pipx run schemathesis run ./openapi/restful-booker.yaml
+          --url https://restful-booker.herokuapp.com
+          -a admin:password123
+          --checks not_a_server_error,status_code_conformance,response_schema_conformance
+          --max-examples 20
+          --max-time 120
+          --rate-limit 5/s
+          --report junit
+          --report-dir schemathesis-report
+        continue-on-error: true
+
+      - name: Upload Schemathesis report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: schemathesis-report
+          path: schemathesis-report/
+          retention-days: 30
+          if-no-files-found: ignore

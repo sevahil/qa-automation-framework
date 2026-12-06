@@ -12,7 +12,21 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  reporter: [['html', { open: 'never' }], ['junit', { outputFile: 'results/junit.xml' }], ['list']],
+  reporter: [
+    ['html', { open: 'never' }],
+    ['junit', { outputFile: 'results/junit.xml' }],
+    ['list'],
+    ['blob'],
+    ['allure-playwright', { resultsDir: 'allure-results' }],
+    [
+      'playwright-ctrf-json-reporter',
+      {
+        outputDir: 'ctrf',
+        outputFile: process.env.CTRF_OUTPUT_FILE ?? 'ctrf-report.json',
+        runId: process.env.GITHUB_RUN_ID,
+      },
+    ],
+  ],
   expect: { timeout: saucedemo.timeouts.expect },
   use: {
     baseURL: saucedemo.baseURL,

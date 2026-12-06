@@ -8,6 +8,10 @@ results
 !.env.example
 blob-report
 all-blob-reports
+allure-results
+allure-report
+ctrf
+.schemathesis
 agent/generated
 .DS_Store
 agent/report.md

@@ -21,6 +21,9 @@ jobs:
     name: smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -61,6 +64,15 @@ jobs:
 
       - name: Smoke tests
         run: npx playwright test --grep @smoke --project=setup --project=chromium --project=api
+
+      - name: Publish CTRF summary
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: ctrf-io/github-test-reporter@v1
+        with:
+          report-path: './ctrf/ctrf-report.json'
+          pull-request-report: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -106,3 +118,29 @@ jobs:
           path: test-results/
           retention-days: 30
           if-no-files-found: ignore
+
+  zap-baseline:
+    name: zap baseline scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: ZAP baseline — Sauce Demo
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'https://www.saucedemo.com'
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap_baseline_saucedemo
+
+      - name: ZAP baseline — Restful Booker
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'https://restful-booker.herokuapp.com'
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap_baseline_restfulbooker

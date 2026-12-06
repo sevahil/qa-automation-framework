@@ -47,7 +47,10 @@ See [docs/architecture.md](docs/architecture.md) for how each layer is wired and
 - zod 4 for config validation and API response schemas
 - axe-core (`@axe-core/playwright`) for accessibility scanning
 - ESLint 10 flat config with `typescript-eslint` and `eslint-plugin-playwright`, Prettier
-- GitHub Actions for CI, GitHub Pages for the merged nightly report
+- GitHub Actions for CI, GitHub Pages for the merged nightly report and the Allure report
+- Allure (`allure-playwright`) for a client-facing HTML report, CTRF (`playwright-ctrf-json-reporter` + `ctrf-io/github-test-reporter`) for a PR-level pass/fail/flaky summary
+- OWASP ZAP (baseline on every PR, full active scan nightly) as an automated DAST layer alongside the hand-written security findings
+- k6 for a smoke-level load test against the API, Schemathesis for property-based API fuzzing against a hand-written OpenAPI spec
 - Node 20 or newer
 
 ## Run it in three commands
@@ -102,17 +105,19 @@ How to read the results:
 
 A host allow-list (`src/config/security-allowlist.ts`) is enforced in every security spec and in the agent pipeline, so the suite refuses to run against anything that is not explicitly listed. All findings were reproduced against authorized public demo targets only.
 
+Hand-written findings are complemented, not replaced, by two automated scanners: OWASP ZAP (DAST, headers/cookies/known-vuln checks) and Schemathesis (property-based API fuzzing from [openapi/restful-booker.yaml](openapi/restful-booker.yaml), hand-written because Restful Booker publishes no spec of its own). Both run report-only — they never fail CI, because these are intentionally imperfect public demo targets and their alerts are raw scanner output for triage, not pre-verified claims, which is why they are not auto-promoted into the curated findings register. In practice they already reproduce the register's own findings (ZAP flags the same missing CSP/HSTS/X-Powered-By headers as F-UI-07/F-API-16; Schemathesis independently rediscovers the same 500-on-bad-input and null-field-on-malformed-input behaviour as F-API-02 through F-API-08) plus additional raw signal a human would still need to triage before writing it up as a new finding.
+
 ## CI
 
-| Workflow      | Trigger                         | What it does                                                                                                                                                                                                                                          |
-| ------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pr.yml`      | push and pull request to `main` | Install, lint, typecheck, `@smoke` on Chromium and API, report and JUnit artifacts.                                                                                                                                                                   |
-| `nightly.yml` | daily at 02:17 UTC, or manual   | Matrix of Chromium, Firefox and WebKit, two shards each. Firefox and WebKit run `@regression` and `@security`. Chromium also runs `@a11y`, `@visual` and the API project. Blob reports are merged into one HTML report and published to GitHub Pages. |
-| `manual.yml`  | `workflow_dispatch`             | Run a chosen tag (`@smoke`, `@regression`, `@security`, `@a11y`, `@visual`) in a chosen environment.                                                                                                                                                  |
+| Workflow      | Trigger                         | What it does                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pr.yml`      | push and pull request to `main` | Install, lint, typecheck, `@smoke` on Chromium and API, CTRF PR-comment summary, report/JUnit artifacts, and a ZAP baseline (passive) scan of both targets in a parallel job.                                                                                                                                                                                                                           |
+| `nightly.yml` | daily at 02:17 UTC, or manual   | Matrix of Chromium, Firefox and WebKit, two shards each, plus the API project on Chromium. Blob/Allure/CTRF outputs are merged, the Playwright HTML report and the Allure report are published to GitHub Pages, and a CTRF job summary is posted. Three more parallel jobs: a ZAP full (active) scan of both targets, a k6 smoke load test against Restful Booker, and a bounded Schemathesis fuzz run. |
+| `manual.yml`  | `workflow_dispatch`             | Run a chosen tag (`@smoke`, `@regression`, `@security`, `@a11y`, `@visual`) in a chosen environment.                                                                                                                                                                                                                                                                                                    |
 
-CI uses `retries: 2`, `forbidOnly`, traces and video on first retry, and uploads reports even when tests fail.
+CI uses `retries: 2`, `forbidOnly`, traces and video on first retry, and uploads reports even when tests fail. Dependabot watches both the npm and github-actions ecosystems weekly.
 
-Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https://sevahil.github.io/qa-automation-framework/). GitHub Pages is enabled with source set to GitHub Actions, and the first nightly publish succeeded; the link serves the current merged Playwright HTML report.
+Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https://sevahil.github.io/qa-automation-framework/) (Playwright HTML) and [the same host's `/allure/` path](https://sevahil.github.io/qa-automation-framework/allure/) (Allure). GitHub Pages is enabled with source set to GitHub Actions, and nightly publishing is green.
 
 ## Agent layer
 
@@ -145,13 +150,15 @@ Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https:
 - Sauce Demo has no public API, so there is no true API-to-UI data preparation. Combined scenarios seed browser state (cookie and local storage) instead.
 - Firefox and WebKit run in CI only; they could not be executed on the development machine (see measured results).
 - Agent auto-generation needs an external AI CLI (`AGENT_AI_CLI`) and Playwright's test agent definitions (`npx playwright init-agents`). Without them the pipeline generates nothing and says so.
-- GitHub Pages is enabled (source: GitHub Actions); the nightly deploy step publishes the merged report there.
+- GitHub Pages is enabled (source: GitHub Actions); the nightly deploy step publishes the merged Playwright report and the Allure report there.
+- ZAP, k6 and Schemathesis run report-only: a CI green does not mean they found nothing, only that nothing there is treated as a build-breaking regression on these intentionally imperfect demo targets. Their artifacts (ZAP HTML report, k6 console summary, Schemathesis JUnit report) are for human triage, same as a finding candidate would be before it earns an entry in the findings register.
+- The Restful Booker OpenAPI spec (`openapi/restful-booker.yaml`) is hand-written and reverse-engineered from observed behaviour, since the API publishes no spec of its own; Schemathesis's `response_schema_conformance` check is only as strong as that hand-written spec.
 - Sauce Demo and Restful Booker credentials are the ones the sites publish themselves and are kept in typed config. A real target would take its credentials from the environment (see the new application guide).
 - The `ENV` variable (`local` or `ci`) is validated and exported but does not currently switch any targets.
 
 ## For a CV or LinkedIn (real numbers only)
 
-> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility and visual testing: 84 distinct automated tests, 132 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 82 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (244 passed, 0 failed). Documented 25 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, and GitHub Actions CI with a PR smoke job and a sharded three-browser nightly that publishes a merged report.
+> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility, visual, performance and fuzz testing: 84 distinct automated tests, 132 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 82 passed, 2 intentionally skipped, 0 failed in about 9 seconds locally; stable across `--repeat-each=3` (244 passed, 0 failed). Documented 25 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls, backed by an automated DAST layer (OWASP ZAP), property-based API fuzzing (Schemathesis against a hand-written OpenAPI spec) and a k6 load smoke test. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, Allure and CTRF reporting, and GitHub Actions CI (Dependabot-maintained) with a PR smoke+DAST job and a sharded three-browser nightly that publishes merged Playwright and Allure reports to GitHub Pages.
 
 ## License
 

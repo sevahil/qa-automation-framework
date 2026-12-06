@@ -106,24 +106,30 @@ The guard is called in the `beforeEach` of every security spec and by the agent 
 ```mermaid
 flowchart LR
   PUSH["push / pull request to main"] --> PR["pr.yml: smoke"]
+  PUSH --> ZB["pr.yml: zap-baseline"]
   CRON["cron 02:17 UTC / manual"] --> NIGHT["nightly.yml"]
   DISPATCH["workflow_dispatch: tag + env"] --> MANUAL["manual.yml"]
 
   PR --> P1["npm ci, lint, typecheck"]
   P1 --> P2["@smoke on chromium + api"]
-  P2 --> P3["report + junit artifacts"]
+  P2 --> P3["report + junit artifacts + CTRF PR comment"]
+
+  ZB --> ZB1["zaproxy/action-baseline x2 targets (passive, report-only)"]
 
   NIGHT --> M["matrix: chromium, firefox, webkit x shard 1/2, 2/2"]
-  M --> B["blob reports per shard"]
-  B --> MR["merge-reports to one HTML report"]
-  MR --> PG["upload-pages-artifact, deploy-pages"]
+  M --> B["blob + allure-results + ctrf per shard"]
+  B --> MR["merge-reports to one HTML report, allure generate, ctrf merge"]
+  MR --> PG["upload-pages-artifact (playwright-report + allure), deploy-pages"]
+  NIGHT --> ZF["zap-full-scan: zaproxy/action-full-scan x2 targets (active, report-only)"]
+  NIGHT --> K6["k6-smoke-load: booking-smoke.js against Restful Booker"]
+  NIGHT --> ST["schemathesis: fuzz openapi/restful-booker.yaml (bounded, report-only)"]
 
   MANUAL --> R["chosen tag on chromium + api"]
   R --> RA["report artifact"]
 ```
 
-- `pr.yml`: on push and pull request to `main`, runs install, lint, typecheck and the smoke suite on chromium and api. The concurrency group cancels superseded runs.
-- `nightly.yml`: runs daily and on demand. A matrix of three browsers, each split into two shards. Firefox and webkit run `@regression|@security`; chromium also runs `@a11y` and `@visual` (visual baselines exist for chromium on Linux only) and adds the `api` project. Each shard uploads a blob report; a `merge` job combines them into one HTML report, uploads it as an artifact and deploys it to GitHub Pages.
+- `pr.yml`: on push and pull request to `main`, runs install, lint, typecheck, the smoke suite on chromium and api, and publishes a CTRF pass/fail/flaky PR comment. A parallel `zap-baseline` job runs a passive OWASP ZAP scan against both targets. The concurrency group cancels superseded runs.
+- `nightly.yml`: runs daily and on demand. The `test` matrix (three browsers x two shards, plus api on chromium) uploads a blob report, Allure results and a CTRF report per shard. The `merge` job combines the blob reports into one Playwright HTML report, generates the Allure report (`allure-commandline`, needs a Java runtime via `actions/setup-java`), merges the per-shard CTRF reports (`ctrf-cli merge`) into one job-summary post, and deploys both the Playwright and Allure reports to GitHub Pages (Playwright at the root, Allure under `/allure/`). Three further jobs run in parallel, independent of the test matrix: `zap-full-scan` (active OWASP ZAP scan of both targets), `k6-smoke-load` (a short, read-only k6 load check of Restful Booker), and `schemathesis` (bounded property-based API fuzzing against the hand-written `openapi/restful-booker.yaml`). All three are report-only — `fail_action: false` / `continue-on-error: true` — because the targets are intentionally imperfect public demo sites; see [README.md](../README.md#security-testing-and-findings) for why their alerts stay out of the curated findings register.
 - `manual.yml`: `workflow_dispatch` with a tag and an environment input, for ad-hoc runs.
 
-All workflows use least-privilege `permissions`, Node 20, `npm ci`, a Playwright browser cache keyed by the locked Playwright version, and `if: !cancelled()` on report uploads so failures still produce artifacts. GitHub Pages must be enabled in the repository settings before the deploy step can succeed.
+All workflows use least-privilege `permissions`, Node 20, `npm ci`, a Playwright browser cache keyed by the locked Playwright version, and `if: !cancelled()` on report uploads so failures still produce artifacts. GitHub Pages must be enabled in the repository settings before the deploy step can succeed. Dependabot (`.github/dependabot.yml`) keeps the npm and github-actions dependencies current on a weekly schedule.

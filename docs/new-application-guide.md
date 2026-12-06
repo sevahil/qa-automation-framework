@@ -196,6 +196,10 @@ Update the `test:smoke` script and `pr.yml` to include `--project=acme` once the
 
 Mirror `src/api`: a typed `HttpClient` consumer in `src/api/acme.client.ts`, zod schemas in `src/api/models`, a factory in `src/data` that creates unique data and a cleanup registry that removes it in a `finally` path, and fixtures in `src/fixtures`. Put specs in `tests/api` so the `api` project picks them up.
 
+## Optional: scanning and fuzzing for the new application
+
+The ZAP, k6 and Schemathesis jobs in `.github/workflows/pr.yml` and `nightly.yml` are currently hardcoded to the two existing targets, not driven by the allow-list, so they do not automatically cover `acme`. To extend them: add `target: 'https://app.example.com'` steps to the `zap-baseline` and `zap-full-scan` jobs; point a new k6 script at Acme's own read-only endpoints (never one that mutates shared data without cleanup); and write `openapi/acme.yaml` (or use Acme's own published spec, if it has one) for a new `schemathesis` step. All three should stay report-only (`fail_action: false` / `continue-on-error: true`) unless you are confident Acme's behaviour is stable enough to gate CI on it.
+
 ## Checklist
 
 - [ ] Target is authorized for testing, and its host is on the allow-list

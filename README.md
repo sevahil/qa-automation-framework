@@ -8,7 +8,7 @@
 
 A layered Playwright and TypeScript test framework that covers UI, API, security, accessibility and visual checks on two public demo applications, with a governed agent layer for AI-assisted test drafting. It is built to show how to structure automation so it stays fast, deterministic and honest about what it proves.
 
-The badges resolve once the repository is on GitHub under `sevahil/qa-automation-framework` and the workflows have run. A private repository shows them only to signed-in collaborators.
+The badges are live on `github.com/sevahil/qa-automation-framework`; as a private repository they render only for signed-in collaborators.
 
 ## What this demonstrates
 
@@ -74,12 +74,12 @@ Counts are the number of distinct tests in the repository, from `npx playwright 
 | -------------------- | ----- | --------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
 | UI (Sauce Demo)      | 16    | `tests/ui`            | `@smoke`, `@regression` | Login (data-driven), sort, cart, checkout totals, logout, `problem_user`. Run on 4 projects. |
 | API (Restful Booker) | 25    | `tests/api`           | `@smoke`, `@regression` | Auth, CRUD, negative behaviour, response schema validation, concurrent-request races.        |
-| Security and abuse   | 26    | `tests/security`      | `@security`             | 9 positive controls, 15 finding tests, 2 skipped as not applicable with a stated reason.     |
+| Security and abuse   | 27    | `tests/security`      | `@security`             | 9 positive controls, 16 finding tests, 2 skipped as not applicable with a stated reason.     |
 | Accessibility        | 5     | `tests/accessibility` | `@a11y`                 | axe-core, WCAG 2 A and AA tags, fails on serious and critical violations, 5 page states.     |
 | Visual               | 3     | `tests/visual`        | `@visual`               | Masked component snapshots, Chromium on Linux baselines only.                                |
 | Agent gate           | 9     | `tests/agent`         | none                    | Unit tests of the gate rules (pure functions).                                               |
 | Setup                | 1     | `tests/auth.setup.ts` | none                    | Logs in once and saves `storageState`.                                                       |
-| Total distinct tests | 86    |                       |                         | 13 are `@smoke`, 40 are `@regression` (Chromium and API projects).                           |
+| Total distinct tests | 86    |                       |                         | 13 are `@smoke`, 31 are `@regression` (Chromium and API projects).                           |
 
 Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 134 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 34).
 
@@ -89,8 +89,8 @@ Measured locally on the Chromium, API and setup projects against the live demo s
 
 | Run                                                    | Result                                                                  | Wall time |
 | ------------------------------------------------------ | ----------------------------------------------------------------------- | --------- |
-| `--project=setup --project=chromium --project=api`     | 82 passed, 2 skipped (the two not-applicable abuse cases), 0 failed     | 9.2 s     |
-| Same projects with `--repeat-each=3`                   | 244 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 25.0 s    |
+| `--project=setup --project=chromium --project=api`     | 84 passed, 2 skipped (the two not-applicable abuse cases), 0 failed     | 9.0 s     |
+| Same projects with `--repeat-each=3`                   | 250 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 24.2 s    |
 | `--project=setup --project=mobile` (Pixel 5 emulation) | 17 passed                                                               | 3.7 s     |
 
 Firefox and WebKit were not run locally: Playwright's browser install does not support this development host, so those two projects execute in CI on Ubuntu. A nightly CI run has completed with Chromium, Firefox and WebKit all passing, confirming cross-browser execution is green in CI. Times depend on the network and on the shared demo hosts.

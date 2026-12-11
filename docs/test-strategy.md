@@ -57,7 +57,7 @@ Browser tests are slow and the most flaky layer, so each layer is pushed down as
 - API test data is created per test with unique values and removed in a `finally` path, so tests are independent, parallel-safe and never leak bookings on failure.
 - Because Restful Booker is shared and public, tests never assert absolute counts of shared data; they assert relative and behavioural facts about records they created.
 
-Result: 16 UI tests (executed on four browser configurations) against 23 API, 26 security, 9 agent-gate unit tests, 5 accessibility and 3 visual tests.
+Result: 16 UI tests (executed on four browser configurations) against 25 API, 27 security, 9 agent-gate unit tests, 5 accessibility and 3 visual tests.
 
 ## Findings honesty convention
 

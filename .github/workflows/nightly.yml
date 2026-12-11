@@ -126,11 +126,16 @@ jobs:
         run: npm ci
 
       - name: Download blob reports
-        uses: actions/download-artifact@v8
+        uses: Wandalen/wretry.action@v3
         with:
-          pattern: blob-report-*
-          path: all-blob-reports
-          merge-multiple: true
+          action: actions/download-artifact@v8
+          attempt_limit: 4
+          attempt_delay: 15000
+          with: |
+            pattern: blob-report-*
+            path: all-blob-reports
+            merge-multiple: true
+            digest-mismatch: warn
 
       - name: Merge reports
         run: npx playwright merge-reports --reporter=html ./all-blob-reports
@@ -143,18 +148,28 @@ jobs:
           retention-days: 30
 
       - name: Download Allure results
-        uses: actions/download-artifact@v8
+        uses: Wandalen/wretry.action@v3
         with:
-          pattern: allure-results-*
-          path: allure-results
-          merge-multiple: true
+          action: actions/download-artifact@v8
+          attempt_limit: 4
+          attempt_delay: 15000
+          with: |
+            pattern: allure-results-*
+            path: allure-results
+            merge-multiple: true
+            digest-mismatch: warn
 
       - name: Download CTRF reports
-        uses: actions/download-artifact@v8
+        uses: Wandalen/wretry.action@v3
         with:
-          pattern: ctrf-*
-          path: ctrf
-          merge-multiple: true
+          action: actions/download-artifact@v8
+          attempt_limit: 4
+          attempt_delay: 15000
+          with: |
+            pattern: ctrf-*
+            path: ctrf
+            merge-multiple: true
+            digest-mismatch: warn
 
       - name: Setup Java (for Allure)
         uses: actions/setup-java@v6

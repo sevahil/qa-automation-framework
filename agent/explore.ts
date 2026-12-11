@@ -24,6 +24,7 @@ interface ActionDecision {
   action: 'fill' | 'click' | 'reload' | 'goBack';
   elementIndex?: number;
   value?: string;
+  submit?: boolean;
   description: string;
 }
 
@@ -152,10 +153,10 @@ ${elements.map((e) => `${e.index}: <${e.tag}${e.type ? ` type=${e.type}` : ''}> 
 Actions already tried in this sequence (most recent last):
 ${history.length ? history.map((h) => `- ${h}`).join('\n') : '(none yet)'}
 
-Propose exactly ONE next action. Prefer unusual, edge-case, or out-of-order inputs: empty values, very long strings, whitespace-only, special characters, emoji, SQL/script-looking strings, double-submits, going back, reloading. Do not repeat an action already tried in this sequence.
+Propose exactly ONE next action. Prefer unusual, edge-case, or out-of-order inputs: empty values, very long strings, whitespace-only, special characters, emoji, SQL/script-looking strings, double-submits, going back, reloading. Do not repeat an action already tried in this sequence. For "fill", set "submit" to true if the point of this action is to see how the app reacts to the value (almost always the case) - only leave it false if you specifically want to inspect the field's state without triggering validation.
 
 Respond with ONLY this JSON shape, no other text:
-{"action": "fill" | "click" | "reload" | "goBack", "elementIndex": <number, required for fill/click>, "value": "<string, required for fill>", "description": "<short human-readable description of this action>"}`;
+{"action": "fill" | "click" | "reload" | "goBack", "elementIndex": <number, required for fill/click>, "value": "<string, required for fill>", "submit": <boolean, only for fill>, "description": "<short human-readable description of this action>"}`;
 
   try {
     const raw = await askOllama(model, prompt);
@@ -172,16 +173,18 @@ const judge = async (
   actionDescription: string,
   afterText: string,
   consoleSince: string[],
+  submitted: boolean,
 ): Promise<Judgement | null> => {
   const prompt = `You are reviewing whether a web app's behaviour after a test action is a real bug, for exploratory testing.
 
 Action taken: ${actionDescription}
+This action was ${submitted ? 'submitted (Enter was pressed after filling the field)' : 'NOT submitted - the value was only typed into the field, no form submission or validation trigger happened'}.
 
 Page state after the action:
 Visible text (truncated): """${afterText}"""
 Console messages since the action: ${consoleSince.length ? consoleSince.join('\n') : '(none)'}
 
-Important: an app correctly rejecting invalid input with a clear error message (e.g. "X is required", "invalid value") is CORRECT behaviour, not a bug - do not flag it. Only flag genuine problems: a crash, a wrong or garbled result, data corruption, a security leak, a confusing or broken UI state, or an unexpected console error unrelated to normal validation.
+Important: an app correctly rejecting invalid input with a clear error message (e.g. "X is required", "invalid value") is CORRECT behaviour, not a bug - do not flag it. If the action was NOT submitted, do not flag "no validation message" or "no feedback" as a bug - nothing was submitted, so no feedback is expected. Only flag genuine problems: a crash, a wrong or garbled result, data corruption, a security leak, a confusing or broken UI state, or an unexpected console error unrelated to normal validation.
 
 Respond with ONLY this JSON shape, no other text:
 {"looksWrong": true | false, "reason": "<short explanation>", "severity": "P1" | "P2" | "P3"}`;
@@ -212,6 +215,9 @@ const execute = async (
     const locator = page.locator('input, button, a, select, textarea').nth(decision.elementIndex);
     if (decision.action === 'fill') {
       await locator.fill(decision.value ?? '', { timeout: 5_000 });
+      if (decision.submit) {
+        await locator.press('Enter', { timeout: 5_000 });
+      }
       return true;
     }
     if (decision.action === 'click') {
@@ -223,6 +229,9 @@ const execute = async (
     return false;
   }
 };
+
+const wasSubmitted = (decision: ActionDecision): boolean =>
+  decision.action !== 'fill' || decision.submit === true;
 
 const attachConsoleCapture = (page: Page, buffer: string[]): void => {
   page.on('console', (msg: ConsoleMessage) => {
@@ -247,7 +256,14 @@ const replayAndJudge = async (
     elements = await listElements(page);
   }
   const text = await bodyText(page);
-  const result = await judge(args.model, actions.at(-1)?.description ?? '', text, consoleBuffer);
+  const lastAction = actions.at(-1);
+  const result = await judge(
+    args.model,
+    lastAction?.description ?? '',
+    text,
+    consoleBuffer,
+    lastAction ? wasSubmitted(lastAction) : true,
+  );
   await page.close();
   return result;
 };
@@ -312,20 +328,23 @@ const main = async (): Promise<void> => {
   );
 
   const browser = await chromium.launch();
-  const page = await browser.newPage();
-  const consoleBuffer: string[] = [];
+  let page = await browser.newPage();
+  let consoleBuffer: string[] = [];
   attachConsoleCapture(page, consoleBuffer);
   await page.goto(args.url, { timeout: 15_000 });
 
   const findings: Finding[] = [];
   let sequence: ActionDecision[] = [];
   let actionCount = 0;
+  let consecutiveFailures = 0;
+  const MAX_CONSECUTIVE_FAILURES = 5;
   const deadline = Date.now() + args.timeMs;
 
   while (Date.now() < deadline && actionCount < args.maxActions) {
     try {
       const elements = await listElements(page);
       const text = await bodyText(page);
+      consecutiveFailures = 0;
       const decision = await decideNextAction(
         args.model,
         args.mission,
@@ -344,7 +363,13 @@ const main = async (): Promise<void> => {
       sequence = [...sequence, decision];
       const afterText = await bodyText(page);
       const consoleAtJudgement = [...consoleBuffer];
-      const verdict = await judge(args.model, decision.description, afterText, consoleAtJudgement);
+      const verdict = await judge(
+        args.model,
+        decision.description,
+        afterText,
+        consoleAtJudgement,
+        wasSubmitted(decision),
+      );
       process.stdout.write(
         `  [${actionCount}/${args.maxActions}] ${decision.description} -> ${verdict?.looksWrong ? 'looks wrong, reproducing' : 'ok'}\n`,
       );
@@ -373,7 +398,21 @@ const main = async (): Promise<void> => {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      process.stdout.write(`  (recovering from an unexpected error: ${message.split('\n')[0]})\n`);
+      consecutiveFailures += 1;
+      process.stdout.write(
+        `  (recovering from an unexpected error, ${consecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}: ${message.split('\n')[0]})\n`,
+      );
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        process.stdout.write(
+          `  giving up: ${MAX_CONSECUTIVE_FAILURES} consecutive unrecoverable errors, the target is not responding\n`,
+        );
+        break;
+      }
+      if (page.isClosed()) {
+        page = await browser.newPage();
+        consoleBuffer = [];
+        attachConsoleCapture(page, consoleBuffer);
+      }
       await page.goto(args.url, { timeout: 15_000 }).catch(() => {});
       sequence = [];
     }

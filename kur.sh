@@ -4,21 +4,21 @@ set -euo pipefail
 REQUIRED_NODE_MAJOR=22
 
 fail() {
-  printf 'HATA: %s\n' "$1" >&2
+  printf 'ERROR: %s\n' "$1" >&2
   exit 1
 }
 
 cd "$(dirname "$0")"
 
-command -v node >/dev/null 2>&1 || fail "node bulunamadi (gerekli: node >= ${REQUIRED_NODE_MAJOR})"
-command -v npm >/dev/null 2>&1 || fail "npm bulunamadi"
+command -v node >/dev/null 2>&1 || fail "node not found (required: node >= ${REQUIRED_NODE_MAJOR})"
+command -v npm >/dev/null 2>&1 || fail "npm not found"
 
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
 case "$node_major" in
-  ''|*[!0-9]*) fail "node surumu okunamadi" ;;
+  ''|*[!0-9]*) fail "could not read the node version" ;;
 esac
 if [ "$node_major" -lt "$REQUIRED_NODE_MAJOR" ]; then
-  fail "node >= ${REQUIRED_NODE_MAJOR} gerekli, bulunan: $(node -v)"
+  fail "node >= ${REQUIRED_NODE_MAJOR} required, found: $(node -v)"
 fi
 
 if [ -f package-lock.json ]; then
@@ -29,17 +29,17 @@ fi
 
 if ! npx playwright install --with-deps; then
   if [ -t 0 ]; then
-    fail "playwright tarayici/bagimlilik kurulumu basarisiz (yukarida hata var)"
+    fail "playwright browser/dependency install failed (see the error above)"
   fi
-  printf 'UYARI: sudo etkilesimli terminal gerektiriyor, sistem bagimliliklari atlaniyor.\n' >&2
-  printf 'UYARI: taraycilar kuruluyor, sistem kutuphaneleri kurulmuyor.\n' >&2
-  npx playwright install || fail "playwright tarayici kurulumu basarisiz"
-  printf 'UYARI: eksik sistem kutuphanesi olabilir. Terminalde elle calistir: npx playwright install --with-deps\n' >&2
+  printf 'WARNING: sudo needs an interactive terminal, skipping system dependencies.\n' >&2
+  printf 'WARNING: installing browsers only, not system libraries.\n' >&2
+  npx playwright install || fail "playwright browser install failed"
+  printf 'WARNING: a system library may be missing. Run manually in a terminal: npx playwright install --with-deps\n' >&2
 fi
 
-command -v node >/dev/null 2>&1 || fail "eksik bagimlilik: node"
-command -v npx >/dev/null 2>&1 || fail "eksik bagimlilik: npx"
-[ -x node_modules/.bin/playwright ] || fail "eksik bagimlilik: playwright"
-npx --no-install playwright --version >/dev/null 2>&1 || fail "playwright calistirilamadi"
+command -v node >/dev/null 2>&1 || fail "missing dependency: node"
+command -v npx >/dev/null 2>&1 || fail "missing dependency: npx"
+[ -x node_modules/.bin/playwright ] || fail "missing dependency: playwright"
+npx --no-install playwright --version >/dev/null 2>&1 || fail "could not run playwright"
 
 printf 'OK: node %s, npx %s, playwright %s\n' "$(node -v)" "$(npx --version)" "$(npx --no-install playwright --version | awk '{print $NF}')"

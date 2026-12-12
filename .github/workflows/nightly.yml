@@ -18,7 +18,7 @@ env:
 jobs:
   test:
     name: ${{ matrix.project }} (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -103,7 +103,7 @@ jobs:
     name: merge and publish
     needs: test
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -229,7 +229,7 @@ jobs:
 
   zap-full-scan:
     name: zap full scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -257,7 +257,7 @@ jobs:
 
   k6-smoke-load:
     name: k6 smoke load test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -275,7 +275,7 @@ jobs:
 
   schemathesis:
     name: schemathesis API fuzzing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -307,7 +307,7 @@ jobs:
 
   nuclei-scan:
     name: nuclei template scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -338,7 +338,7 @@ jobs:
 
   lighthouse:
     name: lighthouse performance budget
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -369,7 +369,7 @@ jobs:
 
   mutation-testing:
     name: Stryker mutation testing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read

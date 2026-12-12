@@ -77,11 +77,11 @@ Counts are the number of distinct tests in the repository, from `npx playwright 
 | Security and abuse   | 27    | `tests/security`      | `@security`             | 9 positive controls, 16 finding tests, 2 skipped as not applicable with a stated reason.     |
 | Accessibility        | 5     | `tests/accessibility` | `@a11y`                 | axe-core, WCAG 2 A and AA tags, fails on serious and critical violations, 5 page states.     |
 | Visual               | 3     | `tests/visual`        | `@visual`               | Masked component snapshots, Chromium on Linux baselines only.                                |
-| Agent gate           | 9     | `tests/agent`         | none                    | Unit tests of the gate rules (pure functions).                                               |
+| Agent gate           | 33    | `tests/agent`         | none                    | Unit tests of the gate rules (pure functions) - also the Stryker mutation target.            |
 | Setup                | 1     | `tests/auth.setup.ts` | none                    | Logs in once and saves `storageState`.                                                       |
-| Total distinct tests | 86    |                       |                         | 13 are `@smoke`, 31 are `@regression` (Chromium and API projects).                           |
+| Total distinct tests | 110   |                       |                         | 13 are `@smoke`, 64 are `@regression` (Chromium and API projects).                           |
 
-Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 134 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 34).
+Because the UI tests also run on Firefox, WebKit and the mobile emulation, `npx playwright test --list` reports 158 test executions across the six projects (setup 1, chromium 51, firefox 16, webkit 16, mobile 16, api 58).
 
 ### Measured results
 
@@ -89,8 +89,8 @@ Measured locally on the Chromium, API and setup projects against the live demo s
 
 | Run                                                    | Result                                                                  | Wall time |
 | ------------------------------------------------------ | ----------------------------------------------------------------------- | --------- |
-| `--project=setup --project=chromium --project=api`     | 84 passed, 2 skipped (the two not-applicable abuse cases), 0 failed     | 9.0 s     |
-| Same projects with `--repeat-each=3`                   | 250 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 24.2 s    |
+| `--project=setup --project=chromium --project=api`     | 108 passed, 2 skipped (the two not-applicable abuse cases), 0 failed    | 11.1 s    |
+| Same projects with `--repeat-each=3`                   | 322 passed, 6 skipped, 0 failed (setup runs once, the rest three times) | 30.6 s    |
 | `--project=setup --project=mobile` (Pixel 5 emulation) | 17 passed                                                               | 3.7 s     |
 
 Firefox and WebKit were not run locally: Playwright's browser install does not support this development host, so those two projects execute in CI on Ubuntu. A nightly CI run has completed with Chromium, Firefox and WebKit all passing, confirming cross-browser execution is green in CI. Times depend on the network and on the shared demo hosts.
@@ -178,7 +178,7 @@ Live nightly report: [https://sevahil.github.io/qa-automation-framework/](https:
 
 ## For a CV or LinkedIn (real numbers only)
 
-> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility, visual, performance, fuzz, mutation and supply-chain testing: 86 distinct automated tests, 134 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 84 passed, 2 intentionally skipped, 0 failed in about 10 seconds locally; stable across `--repeat-each=3` (250 passed, 0 failed). Documented 25 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls, backed by two DAST layers (OWASP ZAP and nuclei), property-based API fuzzing (Schemathesis against a hand-written OpenAPI spec), a k6 load smoke test, StrykerJS mutation testing of the agent's acceptance gate, a Lighthouse CI performance budget and an OSV-Scanner supply-chain dependency scan. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, Allure and CTRF reporting, and GitHub Actions CI (Dependabot-maintained, with a self-merging automation for safe dependency bumps) with a PR smoke+DAST job and a sharded three-browser nightly that publishes merged Playwright and Allure reports to GitHub Pages.
+> Designed and built a layered Playwright and TypeScript (strict) test automation framework covering UI, API, security, accessibility, visual, performance, fuzz, mutation and supply-chain testing: 110 distinct automated tests, 158 test executions across Chromium, Firefox, WebKit, Pixel 5 emulation and an API project. Full Chromium and API run: 108 passed, 2 intentionally skipped, 0 failed in about 11 seconds locally; stable across `--repeat-each=3` (322 passed, 0 failed). Documented 25 reproducible defects and weaknesses on two authorized public demo targets with a findings register that separates reproduced vulnerabilities from verified controls, backed by two DAST layers (OWASP ZAP and nuclei), property-based API fuzzing (Schemathesis against a hand-written OpenAPI spec), a k6 load smoke test, StrykerJS mutation testing of the agent's acceptance gate, a Lighthouse CI performance budget and an OSV-Scanner supply-chain dependency scan. Implemented a host allow-list guard, storageState-based authentication, zod-validated configuration and API schemas, a governed agent pipeline with an acceptance gate, Allure and CTRF reporting, and GitHub Actions CI (Dependabot-maintained, with a self-merging automation for safe dependency bumps) with a PR smoke+DAST job and a sharded three-browser nightly that publishes merged Playwright and Allure reports to GitHub Pages.
 
 ## License
 

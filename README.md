@@ -2,7 +2,7 @@
 
 [![PR smoke](https://github.com/sevahil/qa-automation-framework/actions/workflows/pr.yml/badge.svg)](https://github.com/sevahil/qa-automation-framework/actions/workflows/pr.yml)
 [![Nightly regression](https://github.com/sevahil/qa-automation-framework/actions/workflows/nightly.yml/badge.svg)](https://github.com/sevahil/qa-automation-framework/actions/workflows/nightly.yml)
-![Playwright](https://img.shields.io/badge/Playwright-1.65-2EAD33)
+![Playwright](https://img.shields.io/badge/Playwright-1.66-2EAD33)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -42,7 +42,7 @@ See [docs/architecture.md](docs/architecture.md) for how each layer is wired and
 
 ## Tech stack
 
-- Playwright Test 1.65 (browsers: Chromium, Firefox, WebKit, plus a Pixel 5 emulation project)
+- Playwright Test 1.66 (browsers: Chromium, Firefox, WebKit, plus a Pixel 5 emulation project)
 - TypeScript in strict mode (`noUncheckedIndexedAccess`, `noImplicitOverride`)
 - zod 4 for config validation and API response schemas
 - axe-core (`@axe-core/playwright`) for accessibility scanning

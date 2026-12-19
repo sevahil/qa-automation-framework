@@ -46,7 +46,7 @@
     "allure-playwright": "^3.16.0",
     "dotenv": "^18.0.10",
     "eslint": "^10.17.0",
-    "eslint-plugin-playwright": "^2.12.2",
+    "eslint-plugin-playwright": "^2.12.3",
     "playwright-ctrf-json-reporter": "^0.4.0",
     "prettier": "^3.10.2",
     "ts-node": "^10.9.2",

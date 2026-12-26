@@ -41,7 +41,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "^10.1.1",
-    "@stryker-mutator/typescript-checker": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.2.0",
     "@types/node": "^26.6.12",
     "allure-playwright": "^3.16.0",
     "dotenv": "^18.0.10",
